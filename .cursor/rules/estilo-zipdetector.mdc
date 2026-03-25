@@ -1,0 +1,12 @@
+---
+description: Estilo de código ZipgradeDetectorIA / zipdetector
+globs: "**/*.py"
+---
+
+- Un módulo = una responsabilidad clara; nombres de archivo y API en español cuando describen dominio del proyecto.
+- Funciones y variables con nombres que se entienden sin contexto externo; evitar abreviaturas crípticas.
+- Flujo directo: validar, calcular, devolver; evitar capas innecesarias y ramas “por si acaso”.
+- No usar `try` / `except` para lógica de negocio; ante dependencias opcionales usar comprobaciones (`importlib.util.find_spec`, existencia de binario en PATH, etc.).
+- Comentarios solo donde el algoritmo no sea obvio leyendo el código; no comentar lo que el nombre ya dice.
+- Mantener `main.py` como entrada fina; la lógica vive en `zipdetector/`.
+- Ejecución: `py main.py` o `py main.py ruta.png`; sin flags CLI. Ajustes en `zipdetector/configuracion.py`.

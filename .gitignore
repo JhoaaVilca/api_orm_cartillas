@@ -3,10 +3,6 @@ __pycache__/
 *.py[cod]
 *$py.class
 
-# --- Entorno virtual ---
-venv/
-.venv/
-
 # --- Salida generada ---
 results/
 
@@ -14,11 +10,6 @@ results/
 .DS_Store
 Thumbs.db
 Desktop.ini
-
-# --- IDE ---
-.idea/
-.vscode/
-.cursor/
 
 # --- Logs ---
 *.log
