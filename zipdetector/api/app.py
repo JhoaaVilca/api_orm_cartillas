@@ -1,0 +1,308 @@
+"""API FastAPI -- servicio de deteccion OMR, sin dependencia de base de datos."""
+
+from __future__ import annotations
+
+import base64
+import json
+import tempfile
+import traceback
+from pathlib import Path
+
+from fastapi import FastAPI, File, Form, HTTPException, UploadFile
+from fastapi.middleware.cors import CORSMiddleware
+
+from zipdetector.api.modelos import (
+    CalificacionResponse,
+    DeteccionResponse,
+    PlantillaInfo,
+    PlantillasResponse,
+    ResumenCalificacion,
+    RespuestaPregunta,
+    SaludResponse,
+)
+from zipdetector.configuracion import (
+    EXTENSIONES_IMAGEN,
+    MAX_IMAGEN_BYTES,
+    NOMBRE_PLANTILLA,
+    RUTA_PLANTILLAS,
+)
+
+app = FastAPI(
+    title="ZipgradeDetectorIA",
+    description="Servicio de deteccion OMR para cartillas de respuestas. "
+                "Recibe imagen, devuelve respuestas detectadas. Sin dependencia de BD.",
+    version="1.0.0",
+)
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["*"],
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+
+
+# ---------------------------------------------------------------------------
+# Utilidades
+# ---------------------------------------------------------------------------
+
+FORMATOS_MIME = {
+    "image/png", "image/jpeg", "image/jpg",
+    "application/octet-stream",
+}
+
+
+def _validar_imagen(imagen: UploadFile, contenido: bytes) -> None:
+    """Valida formato y tamano de la imagen subida."""
+    if not contenido:
+        raise HTTPException(status_code=400, detail="La imagen esta vacia.")
+
+    if len(contenido) > MAX_IMAGEN_BYTES:
+        mb = MAX_IMAGEN_BYTES // (1024 * 1024)
+        raise HTTPException(status_code=413, detail=f"La imagen excede el limite de {mb} MB.")
+
+    nombre = (imagen.filename or "").lower()
+    extension_ok = any(nombre.endswith(ext) for ext in EXTENSIONES_IMAGEN)
+    mime_ok = imagen.content_type in FORMATOS_MIME if imagen.content_type else True
+
+    if not extension_ok and not mime_ok:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Formato no soportado. Usa: {', '.join(EXTENSIONES_IMAGEN)}",
+        )
+
+
+def _validar_modelo(modelo: str) -> Path:
+    """Verifica que el modelo exista y tenga template.json."""
+    workspace = RUTA_PLANTILLAS / modelo
+    plantilla = workspace / NOMBRE_PLANTILLA
+    if not plantilla.is_file():
+        disponibles = [
+            d.name for d in RUTA_PLANTILLAS.iterdir()
+            if d.is_dir() and (d / NOMBRE_PLANTILLA).is_file()
+        ] if RUTA_PLANTILLAS.is_dir() else []
+        raise HTTPException(
+            status_code=404,
+            detail=f"Modelo '{modelo}' no encontrado. Disponibles: {disponibles}",
+        )
+    return workspace
+
+
+def _listar_plantillas() -> list[PlantillaInfo]:
+    if not RUTA_PLANTILLAS.is_dir():
+        return []
+    resultado = []
+    for sub in sorted(RUTA_PLANTILLAS.iterdir()):
+        if not sub.is_dir():
+            continue
+        plantilla = sub / NOMBRE_PLANTILLA
+        if not plantilla.is_file():
+            continue
+        try:
+            data = json.loads(plantilla.read_text(encoding="utf-8"))
+            cols = data.get("outputColumns", [])
+            num = 0
+            for col in cols:
+                if ".." in col:
+                    parts = col.replace("q", "").split("..")
+                    num = max(num, int(parts[1]))
+                else:
+                    num += 1
+        except Exception:
+            num = 0
+        resultado.append(PlantillaInfo(
+            nombre=sub.name,
+            num_preguntas=num,
+            tiene_config=(sub / "config.json").is_file(),
+        ))
+    return resultado
+
+
+def _detectar_imagen(contenido: bytes, nombre: str, workspace: Path) -> dict:
+    """Guarda imagen temporal, ejecuta deteccion, devuelve resultado + imagen verificada."""
+    from src.single_image import detect_answers_from_image
+
+    sufijo = Path(nombre).suffix or ".png"
+    with tempfile.NamedTemporaryFile(suffix=sufijo, delete=False) as tmp:
+        tmp.write(contenido)
+        tmp_path = Path(tmp.name)
+
+    try:
+        with tempfile.TemporaryDirectory(prefix="omr_api_") as out_dir:
+            out_path = Path(out_dir)
+            resultado = detect_answers_from_image(
+                image_path=tmp_path,
+                output_root=out_path,
+                template_workspace=workspace,
+            )
+
+            imagen_b64 = None
+            if resultado.get("ok"):
+                checked_dir = None
+                for d in out_path.rglob("CheckedOMRs"):
+                    checked_dir = d
+                    break
+                if checked_dir:
+                    for img_file in checked_dir.iterdir():
+                        if img_file.is_file() and img_file.suffix.lower() in EXTENSIONES_IMAGEN:
+                            imagen_b64 = base64.b64encode(img_file.read_bytes()).decode("ascii")
+                            break
+
+            resultado["_imagen_verificada_b64"] = imagen_b64
+            return resultado
+    finally:
+        tmp_path.unlink(missing_ok=True)
+
+
+def _extraer_respuestas(resultado: dict) -> list[RespuestaPregunta]:
+    answers = resultado.get("answers") or {}
+    columnas = resultado.get("output_columns_order") or sorted(
+        answers.keys(), key=lambda k: int(k.replace("q", ""))
+    )
+    return [
+        RespuestaPregunta(numero=int(col.replace("q", "")), detectada=answers.get(col, ""))
+        for col in columnas
+    ]
+
+
+# ---------------------------------------------------------------------------
+# Endpoints
+# ---------------------------------------------------------------------------
+
+@app.get("/api/salud", response_model=SaludResponse, tags=["Sistema"])
+def salud():
+    """Health check: motor cargado, plantillas disponibles."""
+    return SaludResponse(plantillas_disponibles=len(_listar_plantillas()))
+
+
+@app.get("/api/plantillas", response_model=PlantillasResponse, tags=["Plantillas"])
+def listar_plantillas():
+    """Lista los modelos de examen disponibles en plantillas/."""
+    return PlantillasResponse(plantillas=_listar_plantillas())
+
+
+@app.post("/api/detectar", response_model=DeteccionResponse, tags=["Deteccion"])
+async def detectar(
+    imagen: UploadFile = File(description="Imagen de la cartilla (PNG/JPG)"),
+    modelo: str = Form(default="cartilla30", description="Nombre del modelo en plantillas/"),
+):
+    """
+    Recibe imagen de cartilla, devuelve respuestas detectadas.
+    No requiere clave ni base de datos.
+    """
+    contenido = await imagen.read()
+    _validar_imagen(imagen, contenido)
+    workspace = _validar_modelo(modelo)
+
+    try:
+        resultado = _detectar_imagen(contenido, imagen.filename or "upload.png", workspace)
+    except Exception as e:
+        traceback.print_exc()
+        return DeteccionResponse(ok=False, error=f"Error interno: {e}", modelo=modelo)
+
+    if not resultado.get("ok"):
+        return DeteccionResponse(ok=False, error=resultado.get("error", "Error en deteccion"), modelo=modelo)
+
+    respuestas = _extraer_respuestas(resultado)
+    return DeteccionResponse(
+        ok=True,
+        modelo=modelo,
+        num_preguntas=len(respuestas),
+        respuestas=respuestas,
+        imagen_verificada=resultado.get("_imagen_verificada_b64"),
+    )
+
+
+@app.post("/api/calificar", response_model=CalificacionResponse, tags=["Deteccion"])
+async def calificar(
+    imagen: UploadFile = File(description="Imagen de la cartilla (PNG/JPG)"),
+    modelo: str = Form(default="cartilla30", description="Nombre del modelo en plantillas/"),
+    clave: str = Form(description='Clave de respuestas JSON: {"1":"B","2":"E",...}'),
+    puntos_correcto: float = Form(default=4.0, description="Puntos por respuesta correcta"),
+    puntos_incorrecto: float = Form(default=-1.0, description="Puntos por respuesta incorrecta"),
+    puntaje_posible: float = Form(default=100.0, description="Puntaje maximo posible"),
+):
+    """
+    Recibe imagen + clave. Detecta respuestas, compara y califica.
+    El cliente envia la clave; el servicio no consulta ninguna BD.
+    """
+    contenido = await imagen.read()
+    _validar_imagen(imagen, contenido)
+    workspace = _validar_modelo(modelo)
+
+    try:
+        clave_dict = json.loads(clave)
+        if not isinstance(clave_dict, dict):
+            raise ValueError("Se esperaba un objeto JSON, no un array u otro tipo")
+        clave_num = {int(k): v.strip().upper() for k, v in clave_dict.items() if v}
+    except (json.JSONDecodeError, TypeError, ValueError, AttributeError):
+        raise HTTPException(status_code=400, detail='La clave debe ser JSON valido: {"1":"B","2":"E",...}')
+
+    try:
+        resultado = _detectar_imagen(contenido, imagen.filename or "upload.png", workspace)
+    except Exception as e:
+        traceback.print_exc()
+        return CalificacionResponse(ok=False, error=f"Error interno: {e}", modelo=modelo)
+
+    if not resultado.get("ok"):
+        return CalificacionResponse(ok=False, error=resultado.get("error", "Error en deteccion"), modelo=modelo)
+
+    answers = resultado.get("answers") or {}
+    columnas = resultado.get("output_columns_order") or sorted(
+        answers.keys(), key=lambda k: int(k.replace("q", ""))
+    )
+
+    respuestas: list[RespuestaPregunta] = []
+    correctas = 0
+    incorrectas = 0
+    sin_respuesta = 0
+    puntaje = 0.0
+
+    for col in columnas:
+        num = int(col.replace("q", ""))
+        detectada = (answers.get(col, "") or "").strip().upper()
+        correcta = clave_num.get(num, "")
+
+        if not detectada:
+            puntos = 0.0
+            marca = ""
+            sin_respuesta += 1
+        elif not correcta:
+            puntos = 0.0
+            marca = ""
+        elif detectada == correcta:
+            puntos = puntos_correcto
+            marca = "C"
+            correctas += 1
+        else:
+            puntos = puntos_incorrecto
+            marca = "X"
+            incorrectas += 1
+
+        puntaje += puntos
+        respuestas.append(RespuestaPregunta(
+            numero=num,
+            detectada=detectada,
+            correcta=correcta or None,
+            puntos=puntos,
+            marca=marca or None,
+        ))
+
+    porcentaje = (puntaje / puntaje_posible * 100) if puntaje_posible > 0 else 0.0
+
+    return CalificacionResponse(
+        ok=True,
+        modelo=modelo,
+        num_preguntas=len(respuestas),
+        respuestas=respuestas,
+        resumen=ResumenCalificacion(
+            correctas=correctas,
+            incorrectas=incorrectas,
+            sin_respuesta=sin_respuesta,
+            puntaje=round(puntaje, 2),
+            puntaje_posible=puntaje_posible,
+            porcentaje=round(porcentaje, 2),
+        ),
+        imagen_verificada=resultado.get("_imagen_verificada_b64"),
+    )

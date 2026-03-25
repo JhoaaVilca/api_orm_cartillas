@@ -1,0 +1,22 @@
+{
+  "pageDimensions": [1600, 2200],
+  "bubbleDimensions": [34, 34],
+  "outputColumns": ["q1..30"],
+  "preProcessors": [],
+  "fieldBlocks": {
+    "MCQ_Column_Izq_Q1_15": {
+      "fieldType": "QTYPE_MCQ5",
+      "fieldLabels": ["q1..15"],
+      "origin": [456, 907],
+      "bubblesGap": 62,
+      "labelsGap": 72
+    },
+    "MCQ_Column_Der_Q16_30": {
+      "fieldType": "QTYPE_MCQ5",
+      "fieldLabels": ["q16..30"],
+      "origin": [937, 907],
+      "bubblesGap": 62,
+      "labelsGap": 72
+    }
+  }
+}

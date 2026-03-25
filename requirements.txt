@@ -1,0 +1,14 @@
+opencv-python-headless
+numpy
+pandas
+dotmap
+deepmerge
+jsonschema
+matplotlib
+rich
+screeninfo
+fastapi
+uvicorn
+python-multipart
+pytest
+httpx
