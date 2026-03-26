@@ -74,12 +74,13 @@ class TestCalificarExito:
         resumen = resp.json()["resumen"]
         assert "correctas" in resumen
         assert "incorrectas" in resumen
+        assert "invalidas" in resumen
         assert "sin_respuesta" in resumen
         assert "puntaje" in resumen
         assert "puntaje_posible" in resumen
         assert "porcentaje" in resumen
-        total = resumen["correctas"] + resumen["incorrectas"] + resumen["sin_respuesta"]
-        assert total == 30, f"Suma de correctas+incorrectas+sin_respuesta debe ser 30, fue {total}"
+        total = resumen["correctas"] + resumen["incorrectas"] + resumen["invalidas"] + resumen["sin_respuesta"]
+        assert total == 30, f"Suma de correctas+incorrectas+invalidas+sin_respuesta debe ser 30, fue {total}"
 
     def test_marca_C_o_X_o_null(
         self,
@@ -93,7 +94,7 @@ class TestCalificarExito:
             files={"imagen": (nombre_imagen, imagen_cartilla30, "image/png")},
             data={"modelo": "cartilla30", "clave": json.dumps(clave_ejemplo_30)},
         )
-        marcas_validas = {"C", "X", None}
+        marcas_validas = {"C", "X", "I", None}
         for r in resp.json()["respuestas"]:
             assert r["marca"] in marcas_validas, (
                 f"Pregunta {r['numero']}: marca '{r['marca']}' invalida"

@@ -10,7 +10,9 @@ from pathlib import Path
 
 from fastapi import FastAPI, File, Form, HTTPException, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.staticfiles import StaticFiles
 
+from zipdetector.api.imagen_revision import generar_imagen_revision, guardar_imagen_debug
 from zipdetector.api.modelos import (
     CalificacionResponse,
     DeteccionResponse,
@@ -18,6 +20,7 @@ from zipdetector.api.modelos import (
     PlantillasResponse,
     ResumenCalificacion,
     RespuestaPregunta,
+    RevisionResponse,
     SaludResponse,
 )
 from zipdetector.configuracion import (
@@ -25,6 +28,7 @@ from zipdetector.configuracion import (
     MAX_IMAGEN_BYTES,
     NOMBRE_PLANTILLA,
     RUTA_PLANTILLAS,
+    RUTA_UPLOADS,
 )
 
 app = FastAPI(
@@ -41,6 +45,9 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+RUTA_UPLOADS.mkdir(parents=True, exist_ok=True)
+app.mount("/uploads", StaticFiles(directory=str(RUTA_UPLOADS)), name="uploads")
 
 
 # ---------------------------------------------------------------------------
@@ -214,49 +221,23 @@ async def detectar(
     )
 
 
-@app.post("/api/calificar", response_model=CalificacionResponse, tags=["Deteccion"])
-async def calificar(
-    imagen: UploadFile = File(description="Imagen de la cartilla (PNG/JPG)"),
-    modelo: str = Form(default="cartilla30", description="Nombre del modelo en plantillas/"),
-    clave: str = Form(description='Clave de respuestas JSON: {"1":"B","2":"E",...}'),
-    puntos_correcto: float = Form(default=4.0, description="Puntos por respuesta correcta"),
-    puntos_incorrecto: float = Form(default=-1.0, description="Puntos por respuesta incorrecta"),
-    puntaje_posible: float = Form(default=100.0, description="Puntaje maximo posible"),
-):
+def _calificar_respuestas(
+    resultado: dict,
+    clave_num: dict[int, str],
+    puntos_correcto: float,
+    puntos_incorrecto: float,
+) -> tuple[list[RespuestaPregunta], ResumenCalificacion]:
+    """Compara respuestas detectadas con la clave y genera la lista calificada.
+
+    Multi-marca (2+ letras en una pregunta) se considera invalida (marca 'I').
     """
-    Recibe imagen + clave. Detecta respuestas, compara y califica.
-    El cliente envia la clave; el servicio no consulta ninguna BD.
-    """
-    contenido = await imagen.read()
-    _validar_imagen(imagen, contenido)
-    workspace = _validar_modelo(modelo)
-
-    try:
-        clave_dict = json.loads(clave)
-        if not isinstance(clave_dict, dict):
-            raise ValueError("Se esperaba un objeto JSON, no un array u otro tipo")
-        clave_num = {int(k): v.strip().upper() for k, v in clave_dict.items() if v}
-    except (json.JSONDecodeError, TypeError, ValueError, AttributeError):
-        raise HTTPException(status_code=400, detail='La clave debe ser JSON valido: {"1":"B","2":"E",...}')
-
-    try:
-        resultado = _detectar_imagen(contenido, imagen.filename or "upload.png", workspace)
-    except Exception as e:
-        traceback.print_exc()
-        return CalificacionResponse(ok=False, error=f"Error interno: {e}", modelo=modelo)
-
-    if not resultado.get("ok"):
-        return CalificacionResponse(ok=False, error=resultado.get("error", "Error en deteccion"), modelo=modelo)
-
     answers = resultado.get("answers") or {}
     columnas = resultado.get("output_columns_order") or sorted(
         answers.keys(), key=lambda k: int(k.replace("q", ""))
     )
 
     respuestas: list[RespuestaPregunta] = []
-    correctas = 0
-    incorrectas = 0
-    sin_respuesta = 0
+    correctas = incorrectas = invalidas = sin_respuesta = 0
     puntaje = 0.0
 
     for col in columnas:
@@ -268,6 +249,10 @@ async def calificar(
             puntos = 0.0
             marca = ""
             sin_respuesta += 1
+        elif len(detectada) > 1:
+            puntos = puntos_incorrecto
+            marca = "I"
+            invalidas += 1
         elif not correcta:
             puntos = 0.0
             marca = ""
@@ -289,20 +274,117 @@ async def calificar(
             marca=marca or None,
         ))
 
-    porcentaje = (puntaje / puntaje_posible * 100) if puntaje_posible > 0 else 0.0
+    resumen = ResumenCalificacion(
+        correctas=correctas,
+        incorrectas=incorrectas,
+        invalidas=invalidas,
+        sin_respuesta=sin_respuesta,
+        puntaje=round(puntaje, 2),
+        puntaje_posible=0.0,
+        porcentaje=0.0,
+    )
+    return respuestas, resumen
+
+
+def _parsear_clave(clave: str) -> dict[int, str]:
+    """Parsea la clave JSON y retorna dict {numero: letra}."""
+    try:
+        clave_dict = json.loads(clave)
+        if not isinstance(clave_dict, dict):
+            raise ValueError("Se esperaba un objeto JSON")
+        return {int(k): v.strip().upper() for k, v in clave_dict.items() if v}
+    except (json.JSONDecodeError, TypeError, ValueError, AttributeError):
+        raise HTTPException(status_code=400, detail='La clave debe ser JSON valido: {"1":"B","2":"E",...}')
+
+
+@app.post("/api/calificar", response_model=CalificacionResponse, tags=["Deteccion"])
+async def calificar(
+    imagen: UploadFile = File(description="Imagen de la cartilla (PNG/JPG)"),
+    modelo: str = Form(default="cartilla30", description="Nombre del modelo en plantillas/"),
+    clave: str = Form(description='Clave de respuestas JSON: {"1":"B","2":"E",...}'),
+    puntos_correcto: float = Form(default=4.0, description="Puntos por respuesta correcta"),
+    puntos_incorrecto: float = Form(default=-1.0, description="Puntos por respuesta incorrecta"),
+    puntaje_posible: float = Form(default=100.0, description="Puntaje maximo posible"),
+):
+    """
+    Recibe imagen + clave. Detecta respuestas, compara y califica.
+    El cliente envia la clave; el servicio no consulta ninguna BD.
+    """
+    contenido = await imagen.read()
+    _validar_imagen(imagen, contenido)
+    workspace = _validar_modelo(modelo)
+    clave_num = _parsear_clave(clave)
+
+    try:
+        resultado = _detectar_imagen(contenido, imagen.filename or "upload.png", workspace)
+    except Exception as e:
+        traceback.print_exc()
+        return CalificacionResponse(ok=False, error=f"Error interno: {e}", modelo=modelo)
+
+    if not resultado.get("ok"):
+        return CalificacionResponse(ok=False, error=resultado.get("error", "Error en deteccion"), modelo=modelo)
+
+    respuestas, resumen = _calificar_respuestas(resultado, clave_num, puntos_correcto, puntos_incorrecto)
+    resumen.puntaje_posible = puntaje_posible
+    resumen.porcentaje = round(resumen.puntaje / puntaje_posible * 100, 2) if puntaje_posible > 0 else 0.0
 
     return CalificacionResponse(
         ok=True,
         modelo=modelo,
         num_preguntas=len(respuestas),
         respuestas=respuestas,
-        resumen=ResumenCalificacion(
-            correctas=correctas,
-            incorrectas=incorrectas,
-            sin_respuesta=sin_respuesta,
-            puntaje=round(puntaje, 2),
-            puntaje_posible=puntaje_posible,
-            porcentaje=round(porcentaje, 2),
-        ),
+        resumen=resumen,
         imagen_verificada=resultado.get("_imagen_verificada_b64"),
+    )
+
+
+@app.post("/api/revisar", response_model=RevisionResponse, tags=["Deteccion"])
+async def revisar(
+    imagen: UploadFile = File(description="Imagen de la cartilla (PNG/JPG)"),
+    modelo: str = Form(default="cartilla30", description="Nombre del modelo en plantillas/"),
+    clave: str = Form(description='Clave de respuestas JSON: {"1":"B","2":"E",...}'),
+    puntos_correcto: float = Form(default=4.0, description="Puntos por respuesta correcta"),
+    puntos_incorrecto: float = Form(default=-1.0, description="Puntos por respuesta incorrecta"),
+    puntaje_posible: float = Form(default=100.0, description="Puntaje maximo posible"),
+):
+    """
+    Igual que /api/calificar pero ademas genera una imagen con circulos
+    verde (correcta) / rojo (incorrecta o invalida) y la guarda en uploads/debug/.
+    Retorna la URL de la imagen para visualizacion directa.
+    """
+    contenido = await imagen.read()
+    _validar_imagen(imagen, contenido)
+    workspace = _validar_modelo(modelo)
+    clave_num = _parsear_clave(clave)
+
+    try:
+        resultado = _detectar_imagen(contenido, imagen.filename or "upload.png", workspace)
+    except Exception as e:
+        traceback.print_exc()
+        return RevisionResponse(ok=False, error=f"Error interno: {e}", modelo=modelo)
+
+    if not resultado.get("ok"):
+        return RevisionResponse(ok=False, error=resultado.get("error", "Error en deteccion"), modelo=modelo)
+
+    respuestas, resumen = _calificar_respuestas(resultado, clave_num, puntos_correcto, puntos_incorrecto)
+    resumen.puntaje_posible = puntaje_posible
+    resumen.porcentaje = round(resumen.puntaje / puntaje_posible * 100, 2) if puntaje_posible > 0 else 0.0
+
+    imagen_url = None
+    ruta_debug = None
+    png_bytes = generar_imagen_revision(
+        contenido, modelo, [r.model_dump() for r in respuestas]
+    )
+    if png_bytes:
+        ruta_debug = guardar_imagen_debug(png_bytes, modelo)
+        imagen_url = f"/uploads/{ruta_debug}"
+
+    return RevisionResponse(
+        ok=True,
+        modelo=modelo,
+        num_preguntas=len(respuestas),
+        respuestas=respuestas,
+        resumen=resumen,
+        imagen_revision_url=imagen_url,
+        ruta_debug=ruta_debug,
     )

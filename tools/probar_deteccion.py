@@ -4,6 +4,9 @@ Uso:
     .\venv\Scripts\python.exe tools\probar_deteccion.py
     .\venv\Scripts\python.exe tools\probar_deteccion.py plantillas\cartilla100\planilla100.jpg
     .\venv\Scripts\python.exe tools\probar_deteccion.py mi_foto.jpg cartilla100
+
+    Con --revisar se llama a /api/revisar con clave ficticia:
+    .\venv\Scripts\python.exe tools\probar_deteccion.py plantillas\cartilla30\planilla30.jpg --revisar
 """
 
 from __future__ import annotations
@@ -11,6 +14,7 @@ from __future__ import annotations
 import http.client
 import json
 import mimetypes
+import random
 import subprocess
 import sys
 import uuid
@@ -26,6 +30,7 @@ MODELOS_DISPONIBLES = {"cartilla30", "cartilla100"}
 
 RAIZ_PROYECTO = Path(__file__).resolve().parent.parent
 RUTA_PLANTILLAS = RAIZ_PROYECTO / "plantillas"
+RUTA_UPLOADS_TOOLS = RAIZ_PROYECTO / "uploads" / "tools"
 
 FIELD_TYPES = {
     "QTYPE_MCQ4": ["A", "B", "C", "D"],
@@ -35,6 +40,7 @@ FIELD_TYPES = {
 VERDE = (0, 220, 0)
 VERDE_OSCURO = (0, 160, 0)
 ALPHA = 0.45
+LETRAS = ["A", "B", "C", "D", "E"]
 
 
 def _seleccionar_archivo() -> Path | None:
@@ -174,9 +180,8 @@ def _dibujar_resultados(
                 cv2.FONT_HERSHEY_SIMPLEX, 0.4, (255, 255, 255), 1, cv2.LINE_AA,
             )
 
-    salida = RAIZ_PROYECTO / "salidas"
-    salida.mkdir(exist_ok=True)
-    out_path = salida / f"resultado_{modelo}.png"
+    RUTA_UPLOADS_TOOLS.mkdir(parents=True, exist_ok=True)
+    out_path = RUTA_UPLOADS_TOOLS / f"resultado_{modelo}.png"
     cv2.imwrite(str(out_path), img)
     return out_path
 
@@ -241,6 +246,94 @@ def enviar(ruta: Path, modelo: str = MODELO_DEFAULT) -> None:
         print("No se pudo generar la imagen de resultados.")
 
 
+def _generar_clave_ficticia(num_preguntas: int) -> dict[str, str]:
+    return {str(i): random.choice(LETRAS) for i in range(1, num_preguntas + 1)}
+
+
+def _num_preguntas_modelo(modelo: str) -> int:
+    template_path = RUTA_PLANTILLAS / modelo / "template.json"
+    if not template_path.is_file():
+        return 30
+    data = json.loads(template_path.read_text(encoding="utf-8"))
+    total = 0
+    for col in data.get("outputColumns", []):
+        if ".." in col:
+            parts = col.replace("q", "").split("..")
+            total = max(total, int(parts[1]))
+        else:
+            total += 1
+    return total or 30
+
+
+def enviar_revision(ruta: Path, modelo: str = MODELO_DEFAULT) -> None:
+    if not ruta.is_file():
+        print(f"ERROR: No existe el archivo: {ruta}")
+        sys.exit(1)
+
+    num_preg = _num_preguntas_modelo(modelo)
+    clave = _generar_clave_ficticia(num_preg)
+
+    print(f"Archivo:  {ruta}")
+    print(f"Modelo:   {modelo}")
+    print(f"Clave:    ficticia ({num_preg} preguntas)")
+    print(f"Endpoint: http://{API_HOST}:{API_PORT}/api/revisar")
+    print("-" * 60)
+    print("Clave ficticia generada:")
+    linea = "  "
+    for i in range(1, num_preg + 1):
+        linea += f"{i}={clave[str(i)]}  "
+        if i % 10 == 0:
+            print(linea)
+            linea = "  "
+    if linea.strip():
+        print(linea)
+    print("-" * 60)
+
+    img_bytes = ruta.read_bytes()
+    body, ct = _multipart(
+        {"modelo": modelo, "clave": json.dumps(clave)},
+        {"imagen": (ruta.name, img_bytes)},
+    )
+
+    conn = http.client.HTTPConnection(API_HOST, API_PORT, timeout=60)
+    conn.request("POST", "/api/revisar", body=body, headers={"Content-Type": ct})
+    resp = conn.getresponse()
+    data = json.loads(resp.read())
+
+    print(f"Status HTTP: {resp.status}")
+    print()
+
+    if not data.get("ok"):
+        print(f"ERROR: {data.get('error') or data.get('detail')}")
+        return
+
+    respuestas = data["respuestas"]
+    resumen = data.get("resumen", {})
+
+    print(f"Preguntas: {data['num_preguntas']}")
+    print(f"  Correctas: {resumen.get('correctas', 0)}  |  Incorrectas: {resumen.get('incorrectas', 0)}  |  "
+          f"Invalidas: {resumen.get('invalidas', 0)}  |  Vacias: {resumen.get('sin_respuesta', 0)}")
+    print(f"  Puntaje: {resumen.get('puntaje', 0)} / {resumen.get('puntaje_posible', 0)}  "
+          f"({resumen.get('porcentaje', 0)}%)")
+    print()
+    print("   #  | Detectada | Correcta | Resultado")
+    print("------|-----------|----------|----------")
+    for r in respuestas:
+        det = r.get("detectada") or "-"
+        cor = r.get("correcta") or "-"
+        marca = r.get("marca") or "-"
+        resultado_txt = {"C": "OK", "X": "FALLO", "I": "INVALIDA"}.get(marca, "-")
+        print(f"  {r['numero']:>3}  |     {det:<5} |    {cor:<5} | {resultado_txt}")
+
+    print()
+    url = data.get("imagen_revision_url")
+    ruta_debug = data.get("ruta_debug")
+    if url:
+        print(f"Imagen revision: http://{API_HOST}:{API_PORT}{url}")
+    if ruta_debug:
+        print(f"Archivo debug:   uploads/{ruta_debug}")
+
+
 def _inferir_modelo(ruta: Path) -> str | None:
     texto = ruta.name.lower() + "/" + "/".join(p.lower() for p in ruta.parts)
     if "100" in texto or "cartilla100" in texto:
@@ -268,10 +361,13 @@ def _elegir_modelo() -> str:
 
 
 if __name__ == "__main__":
-    if len(sys.argv) > 1:
-        ruta = Path(sys.argv[1])
-        if len(sys.argv) > 2:
-            modelo = sys.argv[2]
+    args = [a for a in sys.argv[1:] if not a.startswith("--")]
+    modo_revision = "--revisar" in sys.argv
+
+    if args:
+        ruta = Path(args[0])
+        if len(args) > 1:
+            modelo = args[1]
         else:
             modelo = _inferir_modelo(ruta) or MODELO_DEFAULT
             print(f"Modelo auto-detectado: {modelo}")
@@ -287,4 +383,7 @@ if __name__ == "__main__":
         else:
             print(f"Modelo auto-detectado: {modelo}")
 
-    enviar(ruta, modelo)
+    if modo_revision:
+        enviar_revision(ruta, modelo)
+    else:
+        enviar(ruta, modelo)

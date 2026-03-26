@@ -3,13 +3,14 @@
 from __future__ import annotations
 
 import json
+import shutil
 from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
 
 from zipdetector.api.app import app
-from zipdetector.configuracion import RUTA_PLANTILLAS
+from zipdetector.configuracion import RUTA_PLANTILLAS, RUTA_UPLOADS_DEBUG
 
 
 def _buscar_imagen_referencia(carpeta: Path) -> Path | None:
@@ -80,6 +81,14 @@ def clave_ejemplo_30() -> dict[str, str]:
 @pytest.fixture()
 def clave_ejemplo_100() -> dict[str, str]:
     return {str(i): "A" for i in range(1, 101)}
+
+
+@pytest.fixture()
+def limpiar_debug():
+    """Limpia uploads/debug/ despues de cada test que lo use."""
+    yield
+    if RUTA_UPLOADS_DEBUG.is_dir():
+        shutil.rmtree(RUTA_UPLOADS_DEBUG, ignore_errors=True)
 
 
 @pytest.fixture()

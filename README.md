@@ -69,6 +69,22 @@ El resultado muestra la tabla de respuestas en consola y abre una imagen con las
 
 ---
 
+### Probar revision (con clave ficticia)
+
+Requiere que la API este corriendo. Llama a `/api/revisar` con una clave aleatoria para visualizar el resultado completo con imagen verde/rojo.
+
+```powershell
+# Revision con clave ficticia
+.\venv\Scripts\python.exe tools\probar_deteccion.py "plantillas\cartilla30\planilla30.jpg" --revisar
+
+# Con modelo explicito
+.\venv\Scripts\python.exe tools\probar_deteccion.py "mi_imagen.jpg" cartilla100 --revisar
+```
+
+Muestra una tabla Detectada/Correcta/Resultado en consola y la URL de la imagen de revision generada.
+
+---
+
 ### Calibrar plantilla
 
 Genera una imagen de verificacion visual que superpone la rejilla del template sobre la imagen real de la cartilla.
@@ -88,7 +104,7 @@ Genera `calibracion_visual.png` dentro de la carpeta de la plantilla.
 ### Ejecutar tests
 
 ```powershell
-# Suite completa (42 tests)
+# Suite completa
 .\venv\Scripts\python.exe -m pytest tests/ -v
 
 # Solo tests de un archivo
@@ -96,6 +112,7 @@ Genera `calibracion_visual.png` dentro de la carpeta de la plantilla.
 .\venv\Scripts\python.exe -m pytest tests\test_detectar_100.py -v
 .\venv\Scripts\python.exe -m pytest tests\test_detectar_blanco.py -v
 .\venv\Scripts\python.exe -m pytest tests\test_calificar.py -v
+.\venv\Scripts\python.exe -m pytest tests\test_revisar.py -v
 .\venv\Scripts\python.exe -m pytest tests\test_plantillas.py -v
 .\venv\Scripts\python.exe -m pytest tests\test_salud.py -v
 
@@ -111,17 +128,20 @@ Genera `calibracion_visual.png` dentro de la carpeta de la plantilla.
 | test_detectar_100.py      | Deteccion OMR con cartilla100                           |
 | test_detectar_blanco.py   | Plantillas en blanco no producen falsos positivos       |
 | test_calificar.py         | Calificacion con clave de respuestas                    |
+| test_revisar.py           | Revision con imagen verde/rojo generada                 |
 
 ---
 
 ## Endpoints de la API
 
-| Metodo | Ruta             | Descripcion                                    |
-|--------|------------------|------------------------------------------------|
-| GET    | /api/salud       | Health check del servicio                      |
-| GET    | /api/plantillas  | Lista modelos de examen disponibles            |
-| POST   | /api/detectar    | Envia imagen, recibe respuestas detectadas     |
-| POST   | /api/calificar   | Envia imagen + clave, recibe calificacion      |
+| Metodo | Ruta             | Descripcion                                              |
+|--------|------------------|----------------------------------------------------------|
+| GET    | /api/salud       | Health check del servicio                                |
+| GET    | /api/plantillas  | Lista modelos de examen disponibles                      |
+| POST   | /api/detectar    | Envia imagen, recibe respuestas detectadas               |
+| POST   | /api/calificar   | Envia imagen + clave, recibe calificacion JSON           |
+| POST   | /api/revisar     | Calificacion + imagen verde/rojo guardada en uploads/    |
+| GET    | /uploads/...     | Archivos estaticos (imagenes de revision y herramientas) |
 
 Ver documentacion completa con ejemplos en `http://localhost:8100/docs`.
 
@@ -140,32 +160,30 @@ Ver documentacion completa con ejemplos en `http://localhost:8100/docs`.
 
 ```
 ZipgradeDetectorIA/
-|-- main.py                 # Punto de entrada (levanta la API)
-|-- requirements.txt        # Dependencias Python
+|-- main.py                     # Punto de entrada (levanta la API)
+|-- requirements.txt            # Dependencias Python
 |-- README.md
 |
-|-- plantillas/             # Modelos de examen calibrados
-|   |-- README.md           # Guia para crear plantillas nuevas
-|   |-- cartilla30/         # 30 preguntas (2 columnas x 15 filas)
-|   |   |-- template.json   # Coordenadas de burbujas calibradas
-|   |   |-- config.json     # Configuracion de procesamiento
-|   |   |-- planilla30.jpg  # Imagen de referencia
-|   |-- cartilla100/        # 100 preguntas (4 columnas x 25 filas)
-|       |-- template.json
-|       |-- config.json
-|       |-- planilla100.jpg
+|-- plantillas/                 # Modelos de examen calibrados
+|   |-- cartilla30/             # 30 preguntas (2 columnas x 15 filas)
+|   |-- cartilla100/            # 100 preguntas (4 columnas x 25 filas)
 |
-|-- zipdetector/            # Logica propia del servicio
-|   |-- configuracion.py    # Rutas y ajustes globales
+|-- uploads/                    # Archivos generados (NO versionado)
+|   |-- debug/                  # Imagenes de revision de /api/revisar
+|   |-- tools/                  # Salida de herramientas de prueba
+|
+|-- zipdetector/                # Logica propia del servicio
+|   |-- configuracion.py        # Rutas y ajustes globales
 |   |-- api/
-|       |-- app.py          # FastAPI: endpoints + logica
-|       |-- modelos.py      # Esquemas Pydantic
+|       |-- app.py              # FastAPI: 5 endpoints + StaticFiles
+|       |-- modelos.py          # Esquemas Pydantic
+|       |-- imagen_revision.py  # Generacion de imagen verde/rojo
 |
-|-- src/                    # Motor OMR (basado en OMRChecker)
-|-- tests/                  # Suite de pruebas pytest
-|-- tools/                  # Herramientas de desarrollo
-|   |-- probar_deteccion.py # Prueba interactiva contra la API
-|   |-- calibrar_plantilla.py # Verificacion visual de coordenadas
+|-- src/                        # Motor OMR (basado en OMRChecker)
+|-- tests/                      # Suite de pruebas pytest
+|-- tools/                      # Herramientas de desarrollo
+|   |-- probar_deteccion.py     # Prueba interactiva (deteccion + revision)
+|   |-- calibrar_plantilla.py   # Verificacion visual de coordenadas
 ```
 
 ---

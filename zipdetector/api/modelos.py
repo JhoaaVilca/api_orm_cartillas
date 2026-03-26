@@ -10,12 +10,13 @@ class RespuestaPregunta(BaseModel):
     detectada: str = Field(description="Letra detectada por el OMR (A-E o vacio)")
     correcta: str | None = Field(default=None, description="Letra correcta (solo en /calificar)")
     puntos: float | None = Field(default=None)
-    marca: str | None = Field(default=None, description="C=correcto, X=incorrecto")
+    marca: str | None = Field(default=None, description="C=correcto, X=incorrecto, I=invalida (multi-marca)")
 
 
 class ResumenCalificacion(BaseModel):
     correctas: int = 0
     incorrectas: int = 0
+    invalidas: int = 0
     sin_respuesta: int = 0
     puntaje: float = 0.0
     puntaje_posible: float = 0.0
@@ -55,6 +56,23 @@ class PlantillaInfo(BaseModel):
 
 class PlantillasResponse(BaseModel):
     plantillas: list[PlantillaInfo] = []
+
+
+class RevisionResponse(BaseModel):
+    ok: bool
+    error: str | None = None
+    modelo: str = ""
+    num_preguntas: int = 0
+    respuestas: list[RespuestaPregunta] = []
+    resumen: ResumenCalificacion = ResumenCalificacion()
+    imagen_revision_url: str | None = Field(
+        default=None,
+        description="URL relativa de la imagen de revision con circulos verde/rojo",
+    )
+    ruta_debug: str | None = Field(
+        default=None,
+        description="Ruta del archivo guardado en uploads/debug/",
+    )
 
 
 class SaludResponse(BaseModel):
