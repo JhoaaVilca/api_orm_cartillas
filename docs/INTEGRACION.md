@@ -11,7 +11,7 @@ Guia para desarrolladores que deseen integrar el servicio de deteccion y calific
 | Protocolo | HTTP REST |
 | Formato de entrada | `multipart/form-data` |
 | Formato de salida | JSON |
-| Autenticacion | Ninguna (pendiente API key) |
+| Autenticacion | API key via header `X-API-Key` (opcional, se activa con `api_keys.json`) |
 | Base URL por defecto | `http://localhost:8100` |
 | Docs interactivos | `http://localhost:8100/docs` (Swagger UI) |
 | Tamano maximo de imagen | 15 MB |
@@ -612,6 +612,54 @@ document.getElementById('formCalificar').addEventListener('submit', async (e) =>
 
 ---
 
+## Autenticacion
+
+Cuando el servidor tiene un archivo `api_keys.json` configurado, todas las rutas `/api/*` (excepto `/api/salud`) requieren el header `X-API-Key`.
+
+```bash
+curl -X POST http://localhost:8100/api/detectar \
+  -H "X-API-Key: tu-api-key-aqui" \
+  -F "imagen=@cartilla.jpg" \
+  -F "modelo=cartilla30"
+```
+
+**Codigos de error de autenticacion:**
+
+| Codigo | Significado |
+|--------|-------------|
+| 401    | API key invalida, inactiva, o no enviada |
+| 429    | Limite diario de requests excedido |
+
+**Headers de rate limiting** (presentes cuando la key tiene limite diario):
+
+| Header | Descripcion |
+|--------|-------------|
+| X-RateLimit-Limit | Limite diario configurado para la key |
+| X-RateLimit-Remaining | Requests restantes para hoy |
+
+**Header de trazabilidad** (siempre presente):
+
+| Header | Descripcion |
+|--------|-------------|
+| X-Request-ID | Identificador unico del request (para soporte/debug) |
+
+Si la API no tiene `api_keys.json`, funciona sin autenticacion (modo desarrollo).
+
+---
+
+## Parametros opcionales nuevos
+
+Los endpoints `/api/detectar`, `/api/calificar` y `/api/revisar` aceptan estos parametros adicionales:
+
+| Parametro | Tipo | Default | Descripcion |
+|-----------|------|---------|-------------|
+| incluir_imagen | bool | true | Si es false, omite el campo `imagen_verificada` base64 (reduce tamano de respuesta) |
+| preprocesar | bool | false | Activa CropPage para fotos tomadas con celular (no escaner) |
+
+El parametro `preprocesar=true` es util cuando la imagen no es un escaneo directo sino una foto de la cartilla, ya que aplica recorte automatico antes del analisis OMR.
+
+---
+
 ## Notas importantes para la integracion
 
 ### La API es stateless
@@ -629,7 +677,7 @@ Si el motor OMR detecta 2 o mas letras marcadas en una misma pregunta, el campo 
 
 ### Imagen de revision
 
-Las imagenes generadas por `/api/revisar` se guardan en `uploads/debug/` con formato `<numpreguntas>_<YYYYMMDD>_<HHmmss>.png`. Son accesibles via HTTP mientras el servidor este corriendo. No se eliminan automaticamente -- implementar limpieza periodica si el volumen es alto.
+Las imagenes generadas por `/api/revisar` se guardan en `uploads/debug/` con formato `<numpreguntas>_<YYYYMMDD>_<HHmmss>.png`. Son accesibles via HTTP mientras el servidor este corriendo. Se eliminan automaticamente despues de 14 dias (configurable via `DIAS_RETENCION_DEBUG` en `configuracion.py`).
 
 ### Tiempos de respuesta
 
@@ -663,11 +711,40 @@ La clave es un objeto JSON donde las claves son numeros de pregunta como strings
 
 ## Requisitos para levantar el servicio
 
+### Desarrollo
+
 ```bash
-# Python 3.11+
 python -m venv venv
 pip install -r requirements.txt
-python main.py --host 0.0.0.0 --port 8100
+python main.py --host 0.0.0.0 --port 8100 --reload
 ```
 
-Para produccion, considerar ejecutar detras de un reverse proxy (nginx, Caddy) con HTTPS.
+### Produccion (con Docker -- recomendado)
+
+```bash
+# Configurar API keys
+cp api_keys.example.json api_keys.json
+# Editar api_keys.json con las keys reales
+
+# Levantar (API + nginx reverse proxy)
+cd docker
+docker compose up -d --build
+```
+
+El despliegue Docker incluye:
+- 4 workers Gunicorn para procesamiento paralelo
+- nginx como reverse proxy con rate limiting por IP
+- Health checks automaticos
+- Limite de memoria (2 GB) para evitar OOM
+- Soporte para HTTPS (descomentar bloque SSL en `docker/nginx/conf.d/default.conf`)
+- Archivos estaticos servidos directamente por nginx
+
+Ver guia completa: [`docker/DESPLIEGUE.md`](../docker/DESPLIEGUE.md)
+
+### Produccion (sin Docker)
+
+```bash
+python main.py --workers 4 --port 8100
+```
+
+Sin Docker, se recomienda colocar la API detras de un reverse proxy (nginx, Caddy) para HTTPS y rate limiting centralizado.

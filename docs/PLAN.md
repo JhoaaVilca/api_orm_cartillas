@@ -36,6 +36,7 @@ ZipgradeDetectorIA/
 |   |   |-- app.py                  # FastAPI: 5 endpoints + utilidades internas
 |   |   |-- modelos.py              # Esquemas Pydantic (request/response)
 |   |   |-- imagen_revision.py      # Generacion de imagen verde/rojo para revision
+|   |   |-- middleware.py          # Auth, rate limiting, logging
 |   |-- servicios/                  # (extensible a futuro)
 |
 |-- plantillas/                     # Modelos de examen (versionados en git)
@@ -69,6 +70,16 @@ ZipgradeDetectorIA/
 |-- docs/
 |   |-- PLAN.md                     # Este archivo
 |   |-- INTEGRACION.md              # Guia de integracion para desarrolladores
+|
+|-- api_keys.json                  # API keys (NO versionado, ver example)
+|-- api_keys.example.json          # Plantilla de API keys
+|
+|-- docker/                        # Infraestructura Docker completa
+|   |-- Dockerfile                 # Python 3.11 + Gunicorn, usuario no-root
+|   |-- docker-compose.yml         # API + nginx reverse proxy
+|   |-- DESPLIEGUE.md              # Guia de despliegue y riesgos
+|   |-- nginx/
+|       |-- conf.d/default.conf    # Rate limiting, proxy, SSL
 ```
 
 ---
@@ -257,9 +268,9 @@ El directorio `uploads/` esta montado como servidor de archivos estaticos. Permi
 | Formato de imagen      | Hecho    | Solo PNG/JPG/JPEG por extension y MIME                     |
 | Errores HTTP           | Hecho    | 400, 404, 413 con mensajes claros en espanol               |
 | Sin BD                 | Hecho    | Cero credenciales, cero estado, cero inyeccion SQL         |
-| Autenticacion API key  | Pendiente| Necesario antes de exponer a internet                      |
-| Rate limiting          | Pendiente| Evitar abuso del endpoint de deteccion (CPU-intensivo)     |
-| HTTPS                  | Pendiente| Via reverse proxy (nginx) o en Docker                      |
+| Autenticacion API key  | Hecho    | Header X-API-Key, archivo api_keys.json, middleware en middleware.py |
+| Rate limiting          | Hecho    | Contador en memoria por key/dia, headers X-RateLimit-*     |
+| HTTPS                  | Listo    | nginx en docker/ con bloque SSL preparado (descomentar)    |
 
 ---
 
@@ -321,15 +332,28 @@ httpx                     # cliente HTTP async (TestClient de FastAPI)
 - [x] Herramienta `probar_deteccion.py` con modo deteccion y modo revision (`--revisar`)
 - [x] Herramienta `calibrar_plantilla.py` para verificacion visual de coordenadas
 - [x] Suite de tests con pytest y httpx (TestClient)
+- [x] Thread pool (run_in_threadpool) para no bloquear el event loop
+- [x] Soporte multi-worker via --workers en main.py
+- [x] Autenticacion con API key (X-API-Key, archivo api_keys.json)
+- [x] Rate limiting por key con contador diario en memoria
+- [x] Logging estructurado con request_id a logs/api.log
+- [x] Limpieza automatica de uploads/debug/ (14 dias retencion)
+- [x] Parametro incluir_imagen para omitir base64 en respuestas
+- [x] Parametro preprocesar para activar CropPage (fotos de celular)
+- [x] Dockerfile + docker-compose.yml para despliegue
+- [x] Infraestructura Docker en carpeta docker/ con nginx reverse proxy
+- [x] Rate limiting por IP en nginx (resuelve el problema multi-worker)
+- [x] HTTPS preparado en nginx (bloque SSL listo para descomentar)
+- [x] Health checks en Docker
+- [x] Contenedor ejecuta como usuario no-root
+- [x] Limites de memoria y CPU en docker-compose
+- [x] Gunicorn max-requests para evitar fugas de memoria
+- [x] Archivos estaticos servidos por nginx (no por la API)
 
 ### Pendiente
 
 - [ ] Crear plantilla `cartilla20` (20 preguntas, calibrar coordenadas)
 - [ ] Crear plantilla `cartilla50` (50 preguntas, calibrar coordenadas)
-- [ ] Dockerizar el servicio (Dockerfile + docker-compose)
-- [ ] Soporte para fotos de celular (CropPage/CropOnMarkers como parametro del modelo)
-- [ ] Autenticacion con API key (header `X-API-Key`)
-- [ ] Rate limiting por IP/key
 - [ ] Reemplazar motor `src/` con logica propia mas ligera
 - [ ] CI/CD: ejecutar tests automaticamente en push
 

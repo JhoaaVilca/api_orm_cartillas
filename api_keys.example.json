@@ -1,0 +1,12 @@
+{
+  "mi-key-interna-secreta-cambiar": {
+    "nombre": "Mi Sistema",
+    "limite_diario": 0,
+    "activa": true
+  },
+  "colegio-demo-2026": {
+    "nombre": "Colegio Demo",
+    "limite_diario": 500,
+    "activa": true
+  }
+}

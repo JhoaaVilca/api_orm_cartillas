@@ -3,13 +3,21 @@
 from __future__ import annotations
 
 import json
-from datetime import datetime
+import logging
+import time
+from datetime import datetime, timedelta
 from pathlib import Path
 
 import cv2
 import numpy as np
 
-from zipdetector.configuracion import RUTA_PLANTILLAS, RUTA_UPLOADS_DEBUG
+from zipdetector.configuracion import (
+    DIAS_RETENCION_DEBUG,
+    RUTA_PLANTILLAS,
+    RUTA_UPLOADS_DEBUG,
+)
+
+logger = logging.getLogger("zipdetector")
 
 FIELD_TYPES = {
     "QTYPE_MCQ4": ["A", "B", "C", "D"],
@@ -163,3 +171,20 @@ def guardar_imagen_debug(png_bytes: bytes, modelo: str) -> str:
     ruta = RUTA_UPLOADS_DEBUG / nombre
     ruta.write_bytes(png_bytes)
     return f"debug/{nombre}"
+
+
+def limpiar_debug_antiguos(dias: int = DIAS_RETENCION_DEBUG) -> int:
+    """Elimina archivos en uploads/debug/ con mas de N dias de antiguedad. Retorna cantidad eliminada."""
+    if not RUTA_UPLOADS_DEBUG.is_dir():
+        return 0
+
+    limite = time.time() - dias * 86400
+    eliminados = 0
+    for archivo in RUTA_UPLOADS_DEBUG.iterdir():
+        if archivo.is_file() and archivo.stat().st_mtime < limite:
+            archivo.unlink(missing_ok=True)
+            eliminados += 1
+
+    if eliminados > 0:
+        logger.info("Limpieza debug: %d archivos eliminados (>%d dias)", eliminados, dias)
+    return eliminados

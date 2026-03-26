@@ -1,0 +1,36 @@
+services:
+  api:
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile
+    expose:
+      - "8100"
+    volumes:
+      - ../uploads:/app/uploads
+      - ../logs:/app/logs
+      - ../api_keys.json:/app/api_keys.json:ro
+      - ../plantillas:/app/plantillas:ro
+    environment:
+      - PYTHONUNBUFFERED=1
+    deploy:
+      resources:
+        limits:
+          memory: 2G
+          cpus: "2.0"
+        reservations:
+          memory: 512M
+    restart: unless-stopped
+
+  nginx:
+    image: nginx:1.27-alpine
+    ports:
+      - "${PUERTO_PUBLICO:-8100}:80"
+      - "${PUERTO_SSL:-8443}:443"
+    volumes:
+      - ./nginx/conf.d/default.conf:/etc/nginx/conf.d/default.conf:ro
+      - ./nginx/ssl:/etc/nginx/ssl:ro
+      - ../uploads:/srv/uploads:ro
+    depends_on:
+      api:
+        condition: service_healthy
+    restart: unless-stopped

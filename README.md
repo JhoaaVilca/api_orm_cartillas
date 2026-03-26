@@ -42,7 +42,14 @@ Con opciones:
 |------------|-------------|------------------------------------------|
 | --host     | 0.0.0.0     | Host donde escucha el servidor           |
 | --port     | 8100        | Puerto del servidor                      |
+| --workers  | 1           | Workers paralelos (produccion: 4)        |
 | --reload   | off         | Auto-recarga al editar codigo (desarrollo)|
+
+Para produccion con multiples workers:
+
+```powershell
+.\venv\Scripts\python.exe main.py --workers 4
+```
 
 Una vez arrancado:
 - API: `http://localhost:8100`
@@ -114,6 +121,8 @@ Genera `calibracion_visual.png` dentro de la carpeta de la plantilla.
 .\venv\Scripts\python.exe -m pytest tests\test_calificar.py -v
 .\venv\Scripts\python.exe -m pytest tests\test_revisar.py -v
 .\venv\Scripts\python.exe -m pytest tests\test_plantillas.py -v
+.\venv\Scripts\python.exe -m pytest tests\test_auth.py -v
+.\venv\Scripts\python.exe -m pytest tests\test_limpieza.py -v
 .\venv\Scripts\python.exe -m pytest tests\test_salud.py -v
 
 # Un test especifico
@@ -129,6 +138,8 @@ Genera `calibracion_visual.png` dentro de la carpeta de la plantilla.
 | test_detectar_blanco.py   | Plantillas en blanco no producen falsos positivos       |
 | test_calificar.py         | Calificacion con clave de respuestas                    |
 | test_revisar.py           | Revision con imagen verde/rojo generada                 |
+| test_auth.py              | Autenticacion API key y rate limiting                   |
+| test_limpieza.py          | Limpieza automatica de archivos debug antiguos          |
 
 ---
 
@@ -162,30 +173,37 @@ Para integrar esta API en tu sistema (PHP, JavaScript, Python, etc.), consultar 
 
 ```
 ZipgradeDetectorIA/
-|-- main.py                     # Punto de entrada (levanta la API)
+|-- main.py                     # Punto de entrada (--workers, --reload)
 |-- requirements.txt            # Dependencias Python
-|-- README.md
+|-- api_keys.example.json       # Plantilla de API keys
+|
+|-- docker/                     # Infraestructura Docker
+|   |-- Dockerfile              # Imagen Python 3.11 + Gunicorn (usuario no-root)
+|   |-- docker-compose.yml      # API + nginx reverse proxy
+|   |-- DESPLIEGUE.md           # Guia de despliegue y riesgos
+|   |-- nginx/
+|       |-- conf.d/default.conf # Rate limiting, proxy, SSL
+|       |-- ssl/                # Certificados (no versionado)
 |
 |-- plantillas/                 # Modelos de examen calibrados
 |   |-- cartilla30/             # 30 preguntas (2 columnas x 15 filas)
 |   |-- cartilla100/            # 100 preguntas (4 columnas x 25 filas)
 |
 |-- uploads/                    # Archivos generados (NO versionado)
-|   |-- debug/                  # Imagenes de revision de /api/revisar
+|   |-- debug/                  # Imagenes de revision (limpieza auto 14 dias)
 |   |-- tools/                  # Salida de herramientas de prueba
 |
 |-- zipdetector/                # Logica propia del servicio
-|   |-- configuracion.py        # Rutas y ajustes globales
+|   |-- configuracion.py        # Rutas, limites, retencion
 |   |-- api/
-|       |-- app.py              # FastAPI: 5 endpoints + StaticFiles
+|       |-- app.py              # FastAPI: endpoints + lifespan
 |       |-- modelos.py          # Esquemas Pydantic
-|       |-- imagen_revision.py  # Generacion de imagen verde/rojo
+|       |-- imagen_revision.py  # Imagen verde/rojo + limpieza
+|       |-- middleware.py        # Auth, rate limiting, logging
 |
 |-- src/                        # Motor OMR (basado en OMRChecker)
-|-- tests/                      # Suite de pruebas pytest
+|-- tests/                      # Suite de pruebas (68 tests)
 |-- tools/                      # Herramientas de desarrollo
-|   |-- probar_deteccion.py     # Prueba interactiva (deteccion + revision)
-|   |-- calibrar_plantilla.py   # Verificacion visual de coordenadas
 |-- docs/
 |   |-- PLAN.md                 # Plan de desarrollo interno
 |   |-- INTEGRACION.md          # Guia de integracion para desarrolladores
@@ -205,3 +223,62 @@ ZipgradeDetectorIA/
 8. Usarla con `modelo=<nombre>` en los endpoints
 
 Ver `plantillas/README.md` para la guia completa de calibracion.
+
+---
+
+## Autenticacion (API keys)
+
+La API soporta autenticacion opcional con API keys. Si el archivo `api_keys.json` existe en la raiz del proyecto, la autenticacion se activa automaticamente.
+
+1. Copiar el ejemplo:
+
+```powershell
+copy api_keys.example.json api_keys.json
+```
+
+2. Editar `api_keys.json` con las keys reales:
+
+```json
+{
+  "mi-key-secreta": {
+    "nombre": "Mi Sistema",
+    "limite_diario": 0,
+    "activa": true
+  },
+  "colegio-cliente": {
+    "nombre": "Colegio San Jose",
+    "limite_diario": 500,
+    "activa": true
+  }
+}
+```
+
+- `limite_diario: 0` = sin limite (para tu sistema propio)
+- Enviar el header `X-API-Key` en cada request
+- Sin `api_keys.json`, la API funciona sin autenticacion (modo desarrollo)
+
+---
+
+## Docker
+
+La infraestructura Docker esta en la carpeta `docker/` e incluye la API con Gunicorn (4 workers) y nginx como reverse proxy con rate limiting por IP, headers de seguridad y soporte para HTTPS.
+
+```powershell
+# Configurar API keys
+copy api_keys.example.json api_keys.json
+
+# Construir y levantar
+cd docker
+docker compose up -d --build
+
+# Ver logs
+docker compose logs -f
+
+# Verificar
+curl http://localhost:8100/api/salud
+
+# Detener
+docker compose down
+```
+
+Para la guia completa de despliegue, riesgos y soluciones, consultar [`docker/DESPLIEGUE.md`](docker/DESPLIEGUE.md).

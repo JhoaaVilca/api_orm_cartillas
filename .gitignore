@@ -7,6 +7,13 @@ __pycache__/
 results/
 uploads/
 salidas/
+logs/
+
+# --- Credenciales ---
+api_keys.json
+.env
+docker/.env
+docker/nginx/ssl/*.pem
 
 # --- SO ---
 .DS_Store

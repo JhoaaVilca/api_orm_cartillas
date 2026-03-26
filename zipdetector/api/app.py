@@ -2,17 +2,30 @@
 
 from __future__ import annotations
 
+import asyncio
 import base64
 import json
+import logging
 import tempfile
 import traceback
+from contextlib import asynccontextmanager
 from pathlib import Path
 
 from fastapi import FastAPI, File, Form, HTTPException, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
+from starlette.concurrency import run_in_threadpool
 
-from zipdetector.api.imagen_revision import generar_imagen_revision, guardar_imagen_debug
+from zipdetector.api.imagen_revision import (
+    generar_imagen_revision,
+    guardar_imagen_debug,
+    limpiar_debug_antiguos,
+)
+from zipdetector.api.middleware import (
+    RequestMiddleware,
+    _configurar_logging,
+    recargar_api_keys,
+)
 from zipdetector.api.modelos import (
     CalificacionResponse,
     DeteccionResponse,
@@ -25,19 +38,40 @@ from zipdetector.api.modelos import (
 )
 from zipdetector.configuracion import (
     EXTENSIONES_IMAGEN,
+    INTERVALO_LIMPIEZA_HORAS,
     MAX_IMAGEN_BYTES,
     NOMBRE_PLANTILLA,
     RUTA_PLANTILLAS,
     RUTA_UPLOADS,
 )
 
+logger = logging.getLogger("zipdetector")
+
+
+async def _tarea_limpieza_periodica() -> None:
+    while True:
+        limpiar_debug_antiguos()
+        await asyncio.sleep(INTERVALO_LIMPIEZA_HORAS * 3600)
+
+
+@asynccontextmanager
+async def _lifespan(app: FastAPI):
+    _configurar_logging()
+    recargar_api_keys()
+    limpiar_debug_antiguos()
+    asyncio.create_task(_tarea_limpieza_periodica())
+    yield
+
+
 app = FastAPI(
     title="ZipgradeDetectorIA",
     description="Servicio de deteccion OMR para cartillas de respuestas. "
                 "Recibe imagen, devuelve respuestas detectadas. Sin dependencia de BD.",
     version="1.0.0",
+    lifespan=_lifespan,
 )
 
+app.add_middleware(RequestMiddleware)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["*"],
@@ -126,7 +160,7 @@ def _listar_plantillas() -> list[PlantillaInfo]:
     return resultado
 
 
-def _detectar_imagen(contenido: bytes, nombre: str, workspace: Path) -> dict:
+def _detectar_imagen(contenido: bytes, nombre: str, workspace: Path, preprocesar: bool = False) -> dict:
     """Guarda imagen temporal, ejecuta deteccion, devuelve resultado + imagen verificada."""
     from src.single_image import detect_answers_from_image
 
@@ -135,13 +169,32 @@ def _detectar_imagen(contenido: bytes, nombre: str, workspace: Path) -> dict:
         tmp.write(contenido)
         tmp_path = Path(tmp.name)
 
+    efectivo_workspace = workspace
+    tmp_template_path = None
+    if preprocesar:
+        tpl_path = workspace / NOMBRE_PLANTILLA
+        if tpl_path.is_file():
+            tpl_data = json.loads(tpl_path.read_text(encoding="utf-8"))
+            nombres_existentes = {p.get("name") for p in tpl_data.get("preProcessors", [])}
+            if "CropPage" not in nombres_existentes:
+                tpl_data.setdefault("preProcessors", []).insert(0, {"name": "CropPage"})
+                tmp_ws = Path(tempfile.mkdtemp(prefix="omr_prep_"))
+                for f in workspace.iterdir():
+                    if f.is_file():
+                        (tmp_ws / f.name).write_bytes(f.read_bytes())
+                (tmp_ws / NOMBRE_PLANTILLA).write_text(
+                    json.dumps(tpl_data, indent=2), encoding="utf-8"
+                )
+                efectivo_workspace = tmp_ws
+                tmp_template_path = tmp_ws
+
     try:
         with tempfile.TemporaryDirectory(prefix="omr_api_") as out_dir:
             out_path = Path(out_dir)
             resultado = detect_answers_from_image(
                 image_path=tmp_path,
                 output_root=out_path,
-                template_workspace=workspace,
+                template_workspace=efectivo_workspace,
             )
 
             imagen_b64 = None
@@ -160,6 +213,9 @@ def _detectar_imagen(contenido: bytes, nombre: str, workspace: Path) -> dict:
             return resultado
     finally:
         tmp_path.unlink(missing_ok=True)
+        if tmp_template_path and tmp_template_path.is_dir():
+            import shutil
+            shutil.rmtree(tmp_template_path, ignore_errors=True)
 
 
 def _extraer_respuestas(resultado: dict) -> list[RespuestaPregunta]:
@@ -193,6 +249,8 @@ def listar_plantillas():
 async def detectar(
     imagen: UploadFile = File(description="Imagen de la cartilla (PNG/JPG)"),
     modelo: str = Form(default="cartilla30", description="Nombre del modelo en plantillas/"),
+    incluir_imagen: bool = Form(default=True, description="Incluir imagen verificada base64 en la respuesta"),
+    preprocesar: bool = Form(default=False, description="Activar CropPage para fotos de celular"),
 ):
     """
     Recibe imagen de cartilla, devuelve respuestas detectadas.
@@ -203,7 +261,7 @@ async def detectar(
     workspace = _validar_modelo(modelo)
 
     try:
-        resultado = _detectar_imagen(contenido, imagen.filename or "upload.png", workspace)
+        resultado = await run_in_threadpool(_detectar_imagen, contenido, imagen.filename or "upload.png", workspace, preprocesar)
     except Exception as e:
         traceback.print_exc()
         return DeteccionResponse(ok=False, error=f"Error interno: {e}", modelo=modelo)
@@ -217,7 +275,7 @@ async def detectar(
         modelo=modelo,
         num_preguntas=len(respuestas),
         respuestas=respuestas,
-        imagen_verificada=resultado.get("_imagen_verificada_b64"),
+        imagen_verificada=resultado.get("_imagen_verificada_b64") if incluir_imagen else None,
     )
 
 
@@ -305,6 +363,8 @@ async def calificar(
     puntos_correcto: float = Form(default=4.0, description="Puntos por respuesta correcta"),
     puntos_incorrecto: float = Form(default=-1.0, description="Puntos por respuesta incorrecta"),
     puntaje_posible: float = Form(default=100.0, description="Puntaje maximo posible"),
+    incluir_imagen: bool = Form(default=True, description="Incluir imagen verificada base64 en la respuesta"),
+    preprocesar: bool = Form(default=False, description="Activar CropPage para fotos de celular"),
 ):
     """
     Recibe imagen + clave. Detecta respuestas, compara y califica.
@@ -316,7 +376,7 @@ async def calificar(
     clave_num = _parsear_clave(clave)
 
     try:
-        resultado = _detectar_imagen(contenido, imagen.filename or "upload.png", workspace)
+        resultado = await run_in_threadpool(_detectar_imagen, contenido, imagen.filename or "upload.png", workspace, preprocesar)
     except Exception as e:
         traceback.print_exc()
         return CalificacionResponse(ok=False, error=f"Error interno: {e}", modelo=modelo)
@@ -334,7 +394,7 @@ async def calificar(
         num_preguntas=len(respuestas),
         respuestas=respuestas,
         resumen=resumen,
-        imagen_verificada=resultado.get("_imagen_verificada_b64"),
+        imagen_verificada=resultado.get("_imagen_verificada_b64") if incluir_imagen else None,
     )
 
 
@@ -346,6 +406,7 @@ async def revisar(
     puntos_correcto: float = Form(default=4.0, description="Puntos por respuesta correcta"),
     puntos_incorrecto: float = Form(default=-1.0, description="Puntos por respuesta incorrecta"),
     puntaje_posible: float = Form(default=100.0, description="Puntaje maximo posible"),
+    preprocesar: bool = Form(default=False, description="Activar CropPage para fotos de celular"),
 ):
     """
     Igual que /api/calificar pero ademas genera una imagen con circulos
@@ -358,7 +419,7 @@ async def revisar(
     clave_num = _parsear_clave(clave)
 
     try:
-        resultado = _detectar_imagen(contenido, imagen.filename or "upload.png", workspace)
+        resultado = await run_in_threadpool(_detectar_imagen, contenido, imagen.filename or "upload.png", workspace, preprocesar)
     except Exception as e:
         traceback.print_exc()
         return RevisionResponse(ok=False, error=f"Error interno: {e}", modelo=modelo)
