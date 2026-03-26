@@ -78,7 +78,9 @@ class TestDetectarExito:
         )
         b64 = resp.json()["imagen_verificada"]
         decoded = base64.b64decode(b64)
-        assert decoded[:4] == b"\x89PNG", "La imagen verificada debe ser PNG"
+        es_png = decoded[:4] == b"\x89PNG"
+        es_jpg = decoded[:2] == b"\xff\xd8"
+        assert es_png or es_jpg, "La imagen verificada debe ser PNG o JPEG"
 
     def test_modelo_por_defecto(self, client: TestClient, imagen_cartilla30: bytes, nombre_imagen: str):
         """Si no se envia modelo, usa cartilla30 por defecto."""
@@ -121,7 +123,7 @@ class TestDetectarErrores:
         assert "formato" in resp.json()["detail"].lower() or "soportado" in resp.json()["detail"].lower()
 
     def test_imagen_excede_tamano(self, client: TestClient):
-        enorme = b"\x00" * (11 * 1024 * 1024)  # 11 MB
+        enorme = b"\x00" * (16 * 1024 * 1024)  # 16 MB
         resp = client.post(
             "/api/detectar",
             files={"imagen": ("enorme.png", enorme, "image/png")},

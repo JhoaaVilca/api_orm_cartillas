@@ -50,47 +50,67 @@ Una vez arrancado:
 
 ---
 
-### Probar deteccion (herramienta CLI)
+### Probar deteccion
 
 Requiere que la API este corriendo en otra terminal.
 
-**Con dialogo de seleccion de archivo:**
-
 ```powershell
+# Dialogo de seleccion de archivo (auto-detecta el modelo)
 .\venv\Scripts\python.exe tools\probar_deteccion.py
+
+# Con ruta directa (auto-detecta modelo por nombre de archivo)
+.\venv\Scripts\python.exe tools\probar_deteccion.py "plantillas\cartilla30\planilla30.jpg"
+
+# Con ruta + modelo explicito
+.\venv\Scripts\python.exe tools\probar_deteccion.py "C:\ruta\a\cartilla.png" cartilla100
 ```
 
-**Con ruta directa:**
+El resultado muestra la tabla de respuestas en consola y abre una imagen con las respuestas detectadas pintadas en verde.
+
+---
+
+### Calibrar plantilla
+
+Genera una imagen de verificacion visual que superpone la rejilla del template sobre la imagen real de la cartilla.
 
 ```powershell
-.\venv\Scripts\python.exe tools\probar_deteccion.py "C:\ruta\a\cartilla.png"
+# Verificar alineacion de cartilla30
+.\venv\Scripts\python.exe tools\calibrar_plantilla.py plantillas\cartilla30
+
+# Verificar alineacion de cartilla100
+.\venv\Scripts\python.exe tools\calibrar_plantilla.py plantillas\cartilla100
 ```
 
-**Con ruta + modelo especifico:**
-
-```powershell
-.\venv\Scripts\python.exe tools\probar_deteccion.py "C:\ruta\a\cartilla.png" cartilla30
-```
+Genera `calibracion_visual.png` dentro de la carpeta de la plantilla.
 
 ---
 
 ### Ejecutar tests
 
 ```powershell
+# Suite completa (42 tests)
 .\venv\Scripts\python.exe -m pytest tests/ -v
-```
 
-Solo un archivo:
-
-```powershell
+# Solo tests de un archivo
 .\venv\Scripts\python.exe -m pytest tests\test_detectar.py -v
-```
+.\venv\Scripts\python.exe -m pytest tests\test_detectar_100.py -v
+.\venv\Scripts\python.exe -m pytest tests\test_detectar_blanco.py -v
+.\venv\Scripts\python.exe -m pytest tests\test_calificar.py -v
+.\venv\Scripts\python.exe -m pytest tests\test_plantillas.py -v
+.\venv\Scripts\python.exe -m pytest tests\test_salud.py -v
 
-Solo un test especifico:
-
-```powershell
+# Un test especifico
 .\venv\Scripts\python.exe -m pytest tests\test_detectar.py::TestDetectarExito::test_deteccion_ok -v
 ```
+
+| Archivo                   | Que prueba                                              |
+|---------------------------|---------------------------------------------------------|
+| test_salud.py             | Health check de la API                                  |
+| test_plantillas.py        | Listado de plantillas (cartilla30 y cartilla100)        |
+| test_detectar.py          | Deteccion OMR con cartilla30                            |
+| test_detectar_100.py      | Deteccion OMR con cartilla100                           |
+| test_detectar_blanco.py   | Plantillas en blanco no producen falsos positivos       |
+| test_calificar.py         | Calificacion con clave de respuestas                    |
 
 ---
 
@@ -103,7 +123,16 @@ Solo un test especifico:
 | POST   | /api/detectar    | Envia imagen, recibe respuestas detectadas     |
 | POST   | /api/calificar   | Envia imagen + clave, recibe calificacion      |
 
-Ver documentacion completa con ejemplos en `http://localhost:8100/docs` o en `docs/PLAN.md`.
+Ver documentacion completa con ejemplos en `http://localhost:8100/docs`.
+
+---
+
+## Plantillas disponibles
+
+| Modelo      | Preguntas | Columnas | Imagen referencia         |
+|-------------|-----------|----------|---------------------------|
+| cartilla30  | 30        | 2        | plantillas/cartilla30/    |
+| cartilla100 | 100       | 4        | plantillas/cartilla100/   |
 
 ---
 
@@ -111,23 +140,32 @@ Ver documentacion completa con ejemplos en `http://localhost:8100/docs` o en `do
 
 ```
 ZipgradeDetectorIA/
-|-- main.py              # Punto de entrada (levanta la API)
-|-- requirements.txt     # Dependencias Python
-|-- README.md            # Este archivo
+|-- main.py                 # Punto de entrada (levanta la API)
+|-- requirements.txt        # Dependencias Python
+|-- README.md
 |
-|-- plantillas/          # Modelos de examen calibrados
-|   |-- cartilla30/      # 30 preguntas, opciones A-E
+|-- plantillas/             # Modelos de examen calibrados
+|   |-- README.md           # Guia para crear plantillas nuevas
+|   |-- cartilla30/         # 30 preguntas (2 columnas x 15 filas)
+|   |   |-- template.json   # Coordenadas de burbujas calibradas
+|   |   |-- config.json     # Configuracion de procesamiento
+|   |   |-- planilla30.jpg  # Imagen de referencia
+|   |-- cartilla100/        # 100 preguntas (4 columnas x 25 filas)
+|       |-- template.json
+|       |-- config.json
+|       |-- planilla100.jpg
 |
-|-- zipdetector/         # Logica propia del servicio
-|   |-- configuracion.py
+|-- zipdetector/            # Logica propia del servicio
+|   |-- configuracion.py    # Rutas y ajustes globales
 |   |-- api/
-|       |-- app.py       # FastAPI: endpoints + logica
-|       |-- modelos.py   # Esquemas Pydantic
+|       |-- app.py          # FastAPI: endpoints + logica
+|       |-- modelos.py      # Esquemas Pydantic
 |
-|-- src/                 # Motor OMR vendorizado (no modificar)
-|-- tests/               # Suite de pruebas pytest
-|-- tools/               # Herramientas de desarrollo
-|-- docs/                # Documentacion extendida
+|-- src/                    # Motor OMR (basado en OMRChecker)
+|-- tests/                  # Suite de pruebas pytest
+|-- tools/                  # Herramientas de desarrollo
+|   |-- probar_deteccion.py # Prueba interactiva contra la API
+|   |-- calibrar_plantilla.py # Verificacion visual de coordenadas
 ```
 
 ---
@@ -135,7 +173,12 @@ ZipgradeDetectorIA/
 ## Agregar una plantilla nueva
 
 1. Crear carpeta `plantillas/<nombre>/`
-2. Agregar `template.json` calibrado
-3. Opcionalmente agregar `config.json`
-4. Aparece automaticamente en `GET /api/plantillas`
-5. Usarla con `modelo=<nombre>` en los endpoints
+2. Agregar la imagen de referencia (JPG o PNG de la cartilla en blanco)
+3. Calibrar coordenadas: ejecutar el script de calibracion o medir manualmente
+4. Crear `template.json` con origin, bubblesGap, labelsGap calibrados
+5. Opcionalmente agregar `config.json`
+6. Verificar con `tools\calibrar_plantilla.py plantillas\<nombre>`
+7. Aparece automaticamente en `GET /api/plantillas`
+8. Usarla con `modelo=<nombre>` en los endpoints
+
+Ver `plantillas/README.md` para la guia completa de calibracion.

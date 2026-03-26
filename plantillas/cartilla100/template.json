@@ -1,0 +1,36 @@
+{
+  "pageDimensions": [1600, 2200],
+  "bubbleDimensions": [28, 30],
+  "outputColumns": ["q1..100"],
+  "preProcessors": [],
+  "fieldBlocks": {
+    "MCQ_Col1_Q1_25": {
+      "fieldType": "QTYPE_MCQ5",
+      "fieldLabels": ["q1..25"],
+      "origin": [137, 715],
+      "bubblesGap": 60,
+      "labelsGap": 55
+    },
+    "MCQ_Col2_Q26_50": {
+      "fieldType": "QTYPE_MCQ5",
+      "fieldLabels": ["q26..50"],
+      "origin": [494, 715],
+      "bubblesGap": 60,
+      "labelsGap": 55
+    },
+    "MCQ_Col3_Q51_75": {
+      "fieldType": "QTYPE_MCQ5",
+      "fieldLabels": ["q51..75"],
+      "origin": [851, 715],
+      "bubblesGap": 60,
+      "labelsGap": 55
+    },
+    "MCQ_Col4_Q76_100": {
+      "fieldType": "QTYPE_MCQ5",
+      "fieldLabels": ["q76..100"],
+      "origin": [1208, 715],
+      "bubblesGap": 60,
+      "labelsGap": 55
+    }
+  }
+}
