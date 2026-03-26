@@ -68,6 +68,7 @@ ZipgradeDetectorIA/
 |
 |-- docs/
 |   |-- PLAN.md                     # Este archivo
+|   |-- INTEGRACION.md              # Guia de integracion para desarrolladores
 ```
 
 ---
@@ -154,7 +155,8 @@ Recibe imagen + clave del cliente. Detecta, compara, califica y devuelve detalle
   ],
   "resumen": {
     "correctas": 12,
-    "incorrectas": 13,
+    "incorrectas": 10,
+    "invalidas": 3,
     "sin_respuesta": 5,
     "puntaje": 35.0,
     "puntaje_posible": 100.0,

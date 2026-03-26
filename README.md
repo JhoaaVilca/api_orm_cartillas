@@ -145,6 +145,8 @@ Genera `calibracion_visual.png` dentro de la carpeta de la plantilla.
 
 Ver documentacion completa con ejemplos en `http://localhost:8100/docs`.
 
+Para integrar esta API en tu sistema (PHP, JavaScript, Python, etc.), consultar [`docs/INTEGRACION.md`](docs/INTEGRACION.md).
+
 ---
 
 ## Plantillas disponibles
@@ -184,6 +186,9 @@ ZipgradeDetectorIA/
 |-- tools/                      # Herramientas de desarrollo
 |   |-- probar_deteccion.py     # Prueba interactiva (deteccion + revision)
 |   |-- calibrar_plantilla.py   # Verificacion visual de coordenadas
+|-- docs/
+|   |-- PLAN.md                 # Plan de desarrollo interno
+|   |-- INTEGRACION.md          # Guia de integracion para desarrolladores
 ```
 
 ---
