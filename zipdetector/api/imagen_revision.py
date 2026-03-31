@@ -7,6 +7,7 @@ import logging
 import time
 from datetime import datetime, timedelta
 from pathlib import Path
+from typing import Any
 
 import cv2
 import numpy as np
@@ -104,9 +105,9 @@ def generar_imagen_revision(
     modelo: str,
     respuestas: list[dict],
     dni: str | None = None,
+    debug_positions: dict[str, dict[str, Any]] | None = None,
 ) -> bytes | None:
-    """Genera PNG con circulos verde (correcta) / rojo (incorrecta/invalida) y DNI azul.
-
+    """Genera PNG con circulos verde (correcta) / rojo (incorrecta/invalida), DNI azul y puntos debug.    Además marca los puntos de detección reales (debug) para verificar alineación.
     Cada dict en respuestas debe tener: numero, detectada, marca.
     marca: "C" = correcta (verde), "X" = incorrecta (rojo), "I" = invalida (rojo).
     """
@@ -157,6 +158,26 @@ def generar_imagen_revision(
             cv2.circle(overlay, (cx, cy), radio, color_dni_relleno, -1)
             cv2.circle(img, (cx, cy), radio, color_dni_borde, 2)
 
+    if debug_positions:
+        for label, info in debug_positions.items():
+            if not info:
+                continue
+            center = info.get("center")
+            if not center or len(center) != 2:
+                continue
+            cx, cy = int(center[0]), int(center[1])
+            cv2.circle(img, (cx, cy), 4, (0, 255, 255), -1)
+            cv2.putText(
+                img,
+                label,
+                (cx + 6, cy - 6),
+                cv2.FONT_HERSHEY_SIMPLEX,
+                0.4,
+                (0, 255, 255),
+                1,
+                cv2.LINE_AA,
+            )
+
     cv2.addWeighted(overlay, ALPHA, img, 1 - ALPHA, 0, img)
 
     for resp in respuestas:
@@ -179,6 +200,27 @@ def generar_imagen_revision(
                 (cx - 6, cy + 5),
                 cv2.FONT_HERSHEY_SIMPLEX, 0.4, (255, 255, 255), 1, cv2.LINE_AA,
             )
+
+    if debug_positions:
+        for label, info in debug_positions.items():
+            if not info:
+                continue
+            center = info.get("center")
+            radius = info.get("radius")
+            if center and isinstance(center, (tuple, list)):
+                cx, cy = int(center[0]), int(center[1])
+                r = int(radius or 10)
+                cv2.circle(img, (cx, cy), r, (0, 255, 255), 2)
+                cv2.putText(
+                    img,
+                    label,
+                    (cx + r + 2, cy - 2),
+                    cv2.FONT_HERSHEY_SIMPLEX,
+                    0.4,
+                    (0, 255, 255),
+                    1,
+                    cv2.LINE_AA,
+                )
 
     ok, buf = cv2.imencode(".png", img)
     if not ok:

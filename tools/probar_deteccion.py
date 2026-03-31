@@ -342,6 +342,27 @@ def enviar(ruta: Path, modelo: str = MODELO_DEFAULT) -> None:
 
     print()
 
+    debug_positions = data.get("debug_positions")
+    if debug_positions:
+        print("Debug positions (primero 10):")
+        for i, (label, info) in enumerate(sorted(debug_positions.items())):
+            if i >= 10:
+                break
+            print(f"  {label}: {info}")
+        if "--debug" in sys.argv:
+            debug_path = ruta.parent / f"{ruta.stem}_debug.png"
+            img = cv2.imread(str(ruta))
+            if img is not None:
+                for info in debug_positions.values():
+                    if info is None:
+                        continue
+                    if "selected" in info and info["center"]:
+                        cx, cy = info["center"]
+                        r = info.get("radius", 10)
+                        cv2.circle(img, (cx, cy), r, (0, 0, 255), 2)
+                cv2.imwrite(str(debug_path), img)
+                print(f"Imagen de debug guardada en: {debug_path}")
+
     out_path = _dibujar_resultados(ruta, modelo, respuestas, data.get("dni"))
     if out_path:
         print(f"Imagen con resultados: {out_path}")
@@ -452,6 +473,14 @@ def enviar_revision(ruta: Path, modelo: str = MODELO_DEFAULT) -> None:
         print(f"  {r['numero']:>3}  |     {det:<5} |    {cor:<5} | {resultado_txt}")
 
     print()
+    debug_positions = data.get("debug_positions")
+    if debug_positions:
+        print("Debug positions (primero 10):")
+        for i, (label, info) in enumerate(sorted(debug_positions.items())):
+            if i >= 10:
+                break
+            print(f"  {label}: {info}")
+
     url = data.get("imagen_revision_url")
     ruta_debug = data.get("ruta_debug")
     if url:

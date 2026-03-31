@@ -17,6 +17,9 @@ class TestDetectarExito:
         data = resp.json()
         assert data["ok"] is True
         assert data["modelo"] == "cartilla30"
+        assert "debug_positions" in data
+        assert isinstance(data["debug_positions"], dict)
+        assert len(data["debug_positions"]) > 0
 
     def test_detecta_30_preguntas(self, client: TestClient, imagen_cartilla30: bytes, nombre_imagen: str):
         resp = client.post(

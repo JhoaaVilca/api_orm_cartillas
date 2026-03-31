@@ -191,6 +191,14 @@ def detect_answers_from_image(
     )
 
     omr_response = get_concatenated_response(response_dict, template)
+    if isinstance(response_dict, dict) and "_debug_positions" in response_dict:
+        omr_response["_debug_positions"] = response_dict["_debug_positions"]
+
+    debug_positions = None
+    if isinstance(response_dict, dict) and "_debug_positions" in response_dict:
+        debug_positions = response_dict["_debug_positions"]
+    elif isinstance(omr_response, dict) and "_debug_positions" in omr_response:
+        debug_positions = omr_response["_debug_positions"]
 
     score = 0.0
     if evaluation_config is not None:
@@ -227,6 +235,7 @@ def detect_answers_from_image(
         "ok": True,
         "workspace": workspace,
         "answers": omr_response,
+        "_debug_positions": debug_positions,
         "score": score,
         "multi_marked": multi_marked,
         "error": None,

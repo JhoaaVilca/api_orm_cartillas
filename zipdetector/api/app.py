@@ -336,6 +336,7 @@ async def detectar(
         respuestas=respuestas,
         dni=dni,
         imagen_verificada=resultado.get("_imagen_verificada_b64") if incluir_imagen else None,
+        debug_positions=resultado.get("_debug_positions"),
     )
 
 
@@ -455,6 +456,7 @@ async def calificar(
         dni=dni,
         resumen=resumen,
         imagen_verificada=resultado.get("_imagen_verificada_b64") if incluir_imagen else None,
+        debug_positions=resultado.get("_debug_positions"),
     )
 
 
@@ -501,6 +503,7 @@ async def revisar(
             modelo,
             [r.model_dump() for r in respuestas],
             dni=dni,
+            debug_positions=resultado.get("_debug_positions"),
         )
         if png_bytes:
             ruta_debug = guardar_imagen_debug(png_bytes, modelo)
@@ -517,4 +520,5 @@ async def revisar(
         resumen=resumen,
         imagen_revision_url=imagen_url,
         ruta_debug=ruta_debug,
+        debug_positions=resultado.get("_debug_positions"),
     )

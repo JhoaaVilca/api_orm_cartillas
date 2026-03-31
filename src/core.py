@@ -80,6 +80,7 @@ class ImageInstanceOps:
             # Overlay Transparencies
             alpha = 0.65
             omr_response = {}
+            debug_positions = {}
             multi_marked, multi_roll = 0, 0
 
             # TODO Make this part useful for visualizing status checks
@@ -191,10 +192,14 @@ class ImageInstanceOps:
                         steps += 1
 
                     field_block.shift = shift
-                    # print("Aligned field_block: ",field_block.name,"Corrected Shift:",
-                    #   field_block.shift,", dimensions:", field_block.dimensions,
-                    #   "origin:", field_block.origin,'\n')
-                # print("End Alignment")
+                    logger.info(
+                        "Aligned field_block: %s shift=%d origin=%s dimensions=%s",
+                        field_block.name,
+                        field_block.shift,
+                        field_block.origin,
+                        field_block.dimensions,
+                    )
+                logger.info("End Alignment")
 
             final_align = None
             if config.outputs.show_image_level >= 2:
@@ -325,6 +330,19 @@ class ImageInstanceOps:
                         else:
                             bubble_is_marked = per_q_strip_threshold > bubble_intensity
 
+                        # DEBUG: Log first question of first column for analysis
+                        if field_block.name == "MCQ_Col1_Q1_25" and bubble.field_label == "q1":
+                            logger.info(
+                                "DEBUG q1 %s: idx=%d intensity=%.1f thr=%.1f marked=%s dominant_idx=%s shift=%d",
+                                field_value,
+                                bubble_idx,
+                                bubble_intensity,
+                                per_q_strip_threshold,
+                                bubble_is_marked,
+                                dominant_idx,
+                                field_block.shift,
+                            )
+
                         if bubble_is_marked:
                             detected_bubbles.append((bubble, bubble_intensity))
                             cv2.rectangle(
@@ -391,6 +409,37 @@ class ImageInstanceOps:
                         others = sorted(detected_bubbles, key=lambda tup: tup[1])
                         if len(others) > 1 and (others[1][1] - others[0][1] >= config.threshold_params.MIN_GAP):
                             detected_bubbles = [best]
+
+                    # Guardar coordenada detectada en debug_positions (para dibujo con exactitud al resultado real)
+                    field_label = field_block_bubbles[0].field_label
+                    if len(detected_bubbles) == 1:
+                        bubble, _ = detected_bubbles[0]
+                        cx = bubble.x + field_block.shift + box_w / 2
+                        cy = bubble.y + box_h / 2
+                        debug_positions[field_label] = {
+                            "selected": bubble.field_value,
+                            "center": (int(cx), int(cy)),
+                            "radius": int(max(box_w, box_h) / 2),
+                        }
+
+                    elif len(detected_bubbles) > 1:
+                        pts = []
+                        for bubble, _ in detected_bubbles:
+                            cx = bubble.x + field_block.shift + box_w / 2
+                            cy = bubble.y + box_h / 2
+                            pts.append({
+                                "selected": bubble.field_value,
+                                "center": (int(cx), int(cy)),
+                                "radius": int(max(box_w, box_h) / 2),
+                            })
+                        debug_positions[field_label] = {"multi": pts}
+
+                    else:
+                        debug_positions[field_label] = {
+                            "selected": None,
+                            "center": None,
+                            "radius": int(max(box_w, box_h) / 2),
+                        }
 
                     for bubble, _intensity in detected_bubbles:
                         field_label, field_value = bubble.field_label, bubble.field_value
@@ -470,6 +519,7 @@ class ImageInstanceOps:
                 for i in range(config.outputs.save_image_level):
                     self.save_image_stacks(i + 1, name, save_dir)
 
+            omr_response["_debug_positions"] = debug_positions
             return omr_response, final_marked, multi_marked, multi_roll
 
         except Exception as e:
