@@ -14,7 +14,7 @@ Guia para desarrolladores que deseen integrar el servicio de deteccion y calific
 | Autenticacion | API key via header `X-API-Key` (opcional, se activa con `api_keys.json`) |
 | Base URL por defecto | `http://localhost:8100` |
 | Docs interactivos | `http://localhost:8100/docs` (Swagger UI) |
-| Tamano maximo de imagen | 15 MB |
+| Tamano maximo de imagen | 25 MB |
 | Formatos de imagen | PNG, JPG, JPEG |
 | Estado del servicio | Stateless -- no almacena datos entre requests |
 
@@ -111,7 +111,7 @@ Envia una imagen escaneada de la cartilla y recibe las respuestas detectadas. No
 
 | Campo  | Tipo   | Requerido | Default      | Descripcion |
 |--------|--------|-----------|--------------|-------------|
-| imagen | file   | Si        | -            | Imagen PNG o JPG de la cartilla (max 15 MB) |
+| imagen | file   | Si        | -            | Imagen PNG o JPG de la cartilla (max 25 MB) |
 | modelo | string | No        | "cartilla30" | Nombre del modelo de examen |
 
 **Ejemplo con curl:**
@@ -355,7 +355,7 @@ Todos los endpoints retornan errores HTTP estandar con detalle en JSON.
 |--------|-----------|----------------------|
 | 400 | Imagen vacia, formato no soportado, o clave JSON invalida | `{"detail": "La imagen esta vacia."}` |
 | 404 | Modelo de plantilla no existe | `{"detail": "Modelo 'cartilla50' no encontrado. Disponibles: ['cartilla30', 'cartilla100']"}` |
-| 413 | Imagen excede 15 MB | `{"detail": "La imagen excede el limite de 15 MB."}` |
+| 413 | Imagen excede 25 MB | `{"detail": "La imagen excede el limite de 25 MB."}` |
 | 422 | Falta campo requerido (ej: `clave` en `/api/calificar`) | Detalle de validacion de FastAPI |
 
 Cuando la deteccion falla internamente (imagen ilegible, motor OMR error), el HTTP es 200 pero `ok` es `false`:

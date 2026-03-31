@@ -29,6 +29,10 @@ class DeteccionResponse(BaseModel):
     modelo: str = ""
     num_preguntas: int = 0
     respuestas: list[RespuestaPregunta] = []
+    dni: str | None = Field(
+        default=None,
+        description="DNI detectado desde el grid de digitos (solo plantillas academia). Vacio si no se detecto.",
+    )
     imagen_verificada: str | None = Field(
         default=None,
         description="Imagen con marcas de verificacion, codificada en base64 (PNG)",
@@ -41,6 +45,10 @@ class CalificacionResponse(BaseModel):
     modelo: str = ""
     num_preguntas: int = 0
     respuestas: list[RespuestaPregunta] = []
+    dni: str | None = Field(
+        default=None,
+        description="DNI detectado desde el grid de digitos (solo plantillas academia). Vacio si no se detecto.",
+    )
     resumen: ResumenCalificacion = ResumenCalificacion()
     imagen_verificada: str | None = Field(
         default=None,
@@ -64,6 +72,10 @@ class RevisionResponse(BaseModel):
     modelo: str = ""
     num_preguntas: int = 0
     respuestas: list[RespuestaPregunta] = []
+    dni: str | None = Field(
+        default=None,
+        description="DNI detectado desde el grid de digitos (solo plantillas academia). Vacio si no se detecto.",
+    )
     resumen: ResumenCalificacion = ResumenCalificacion()
     imagen_revision_url: str | None = Field(
         default=None,

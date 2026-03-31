@@ -123,7 +123,7 @@ class TestDetectarErrores:
         assert "formato" in resp.json()["detail"].lower() or "soportado" in resp.json()["detail"].lower()
 
     def test_imagen_excede_tamano(self, client: TestClient):
-        enorme = b"\x00" * (16 * 1024 * 1024)  # 16 MB
+        enorme = b"\x00" * (26 * 1024 * 1024)  # 26 MB (por encima del limite API)
         resp = client.post(
             "/api/detectar",
             files={"imagen": ("enorme.png", enorme, "image/png")},

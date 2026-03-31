@@ -91,6 +91,15 @@ def limpiar_debug():
         shutil.rmtree(RUTA_UPLOADS_DEBUG, ignore_errors=True)
 
 
+@pytest.fixture(scope="session")
+def imagen_pequena_omr() -> bytes:
+    """PNG pequeno para probar modelos 100 preguntas sin subir escaneos pesados."""
+    p = Path(__file__).resolve().parent / "solo-pruebas" / "1.png"
+    if not p.is_file():
+        pytest.skip(f"No existe {p}")
+    return p.read_bytes()
+
+
 @pytest.fixture()
 def imagen_vacia() -> bytes:
     return b""

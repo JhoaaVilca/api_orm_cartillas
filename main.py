@@ -1,4 +1,4 @@
-"""
+r"""
 Punto de entrada: levanta la API de deteccion OMR.
 Ejecutar API: .\venv\Scripts\python.exe main.py --port 8100 --reload
 Produccion:   .\venv\Scripts\python.exe main.py --workers 4

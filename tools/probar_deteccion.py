@@ -26,15 +26,22 @@ import numpy as np
 API_HOST = "localhost"
 API_PORT = 8100
 MODELO_DEFAULT = "cartilla30"
-MODELOS_DISPONIBLES = {"cartilla30", "cartilla100"}
+MODELOS_DISPONIBLES = {"cartilla30", "cartilla100", "academia100"}
 
 RAIZ_PROYECTO = Path(__file__).resolve().parent.parent
 RUTA_PLANTILLAS = RAIZ_PROYECTO / "plantillas"
 RUTA_UPLOADS_TOOLS = RAIZ_PROYECTO / "uploads" / "tools"
 
+# Limite alineado con zipdetector.configuracion.MAX_IMAGEN_BYTES
+try:
+    from zipdetector.configuracion import MAX_IMAGEN_BYTES as _MAX_BYTES
+except ImportError:
+    _MAX_BYTES = 25 * 1024 * 1024
+
 FIELD_TYPES = {
-    "QTYPE_MCQ4": ["A", "B", "C", "D"],
-    "QTYPE_MCQ5": ["A", "B", "C", "D", "E"],
+    "QTYPE_MCQ4": {"values": ["A", "B", "C", "D"], "direction": "horizontal"},
+    "QTYPE_MCQ5": {"values": ["A", "B", "C", "D", "E"], "direction": "horizontal"},
+    "QTYPE_INT": {"values": ["0", "1", "2", "3", "4", "5", "6", "7", "8", "9"], "direction": "vertical"},
 }
 
 VERDE = (0, 220, 0)
@@ -80,6 +87,27 @@ def _multipart(fields: dict[str, str], files: dict[str, tuple[str, bytes]]) -> t
     return b"\r\n".join(parts), f"multipart/form-data; boundary={boundary}"
 
 
+def _mensaje_servidor_no_disponible() -> None:
+    print(f"ERROR: No se pudo conectar a http://{API_HOST}:{API_PORT}/")
+    print("  Levanta la API antes de usar esta herramienta:")
+    print(f"    .\\venv\\Scripts\\python.exe main.py --port {API_PORT}")
+
+
+def _parsear_cuerpo_json(raw: bytes, status: int) -> dict | None:
+    text = raw.decode("utf-8", errors="replace").strip()
+    if not text:
+        print(f"HTTP {status}: cuerpo vacio.")
+        return None
+    try:
+        return json.loads(text)
+    except json.JSONDecodeError:
+        print(f"HTTP {status}: la respuesta no es JSON (error del servidor o HTML).")
+        print(f"  Primeros caracteres: {text[:400]!r}")
+        if status >= 500:
+            print("  Si acabas de actualizar el codigo, reinicia la API (Ctrl+C en main.py y vuelve a ejecutarlo).")
+        return None
+
+
 def _expandir_labels(labels: list[str]) -> list[str]:
     resultado = []
     for s in labels:
@@ -104,9 +132,7 @@ def _construir_mapa_burbujas(modelo: str) -> dict[str, tuple[int, int, int]]:
         return {}
 
     template = json.loads(template_path.read_text(encoding="utf-8"))
-    page_w, page_h = template["pageDimensions"]
-    bub_w, bub_h = template["bubbleDimensions"]
-    radio = min(bub_w, bub_h) // 2
+    global_bub_w, global_bub_h = template["bubbleDimensions"]
 
     mapa: dict[str, tuple[int, int, int]] = {}
     for bloque in template["fieldBlocks"].values():
@@ -114,21 +140,31 @@ def _construir_mapa_burbujas(modelo: str) -> dict[str, tuple[int, int, int]]:
         b_gap = bloque["bubblesGap"]
         l_gap = bloque["labelsGap"]
         field_type = bloque.get("fieldType", "")
-        valores = FIELD_TYPES.get(field_type, bloque.get("bubbleValues", []))
+        ft_info = FIELD_TYPES.get(field_type)
+        valores = ft_info["values"] if ft_info else bloque.get("bubbleValues", [])
+        direction = ft_info["direction"] if ft_info else "horizontal"
         etiquetas = _expandir_labels(bloque["fieldLabels"])
+
+        blk_bub = bloque.get("bubbleDimensions")
+        bub_w = blk_bub[0] if blk_bub else global_bub_w
+        bub_h = blk_bub[1] if blk_bub else global_bub_h
+        radio = min(bub_w, bub_h) // 2
 
         for qi, label in enumerate(etiquetas):
             for vi, valor in enumerate(valores):
-                x = ox + vi * b_gap + bub_w // 2
-                y = oy + qi * l_gap + bub_h // 2
-                clave = f"{label}_{valor}"
-                mapa[clave] = (x, y, radio)
+                if direction == "vertical":
+                    x = ox + qi * l_gap + bub_w // 2
+                    y = oy + vi * b_gap + bub_h // 2
+                else:
+                    x = ox + vi * b_gap + bub_w // 2
+                    y = oy + qi * l_gap + bub_h // 2
+                mapa[f"{label}_{valor}"] = (x, y, radio)
 
     return mapa
 
 
 def _dibujar_resultados(
-    ruta_imagen: Path, modelo: str, respuestas: list[dict],
+    ruta_imagen: Path, modelo: str, respuestas: list[dict], dni: str | None = None,
 ) -> Path | None:
     mapa = _construir_mapa_burbujas(modelo)
     if not mapa:
@@ -145,6 +181,26 @@ def _dibujar_resultados(
     img = cv2.resize(img, (page_w, page_h), interpolation=cv2.INTER_AREA)
     overlay = img.copy()
 
+    def mark_label_value(label, value, fill_color=VERDE, border_color=VERDE_OSCURO, hint=None):
+        clave = f"{label}_{value}"
+        pos = mapa.get(clave)
+        if pos is None:
+            return
+        cx, cy, radio = pos
+        cv2.circle(overlay, (cx, cy), radio, fill_color, -1)
+        cv2.circle(img, (cx, cy), radio, border_color, 2)
+        if hint:
+            cv2.putText(
+                img,
+                hint,
+                (cx - 10, cy - 10),
+                cv2.FONT_HERSHEY_SIMPLEX,
+                0.4,
+                (255, 255, 255),
+                1,
+                cv2.LINE_AA,
+            )
+
     for resp in respuestas:
         detectada = resp.get("detectada") or ""
         if not detectada:
@@ -152,13 +208,18 @@ def _dibujar_resultados(
         numero = resp["numero"]
         label = f"q{numero}"
         for letra in detectada:
-            clave = f"{label}_{letra}"
-            pos = mapa.get(clave)
-            if pos is None:
+            mark_label_value(label, letra)
+
+    if dni:
+        for idx, digito in enumerate(dni):
+            if not digito.isdigit():
                 continue
-            cx, cy, radio = pos
-            cv2.circle(overlay, (cx, cy), radio, VERDE, -1)
-            cv2.circle(img, (cx, cy), radio, VERDE_OSCURO, 2)
+            mark_label_value(
+                f"d{idx}",
+                digito,
+                fill_color=(220, 120, 0),
+                border_color=(158, 78, 0),
+            )
 
     cv2.addWeighted(overlay, ALPHA, img, 1 - ALPHA, 0, img)
 
@@ -175,9 +236,32 @@ def _dibujar_resultados(
                 continue
             cx, cy, radio = pos
             cv2.putText(
-                img, letra,
+                img,
+                letra,
                 (cx - 6, cy + 5),
-                cv2.FONT_HERSHEY_SIMPLEX, 0.4, (255, 255, 255), 1, cv2.LINE_AA,
+                cv2.FONT_HERSHEY_SIMPLEX,
+                0.4,
+                (255, 255, 255),
+                1,
+                cv2.LINE_AA,
+            )
+
+    if dni:
+        for idx, digito in enumerate(dni):
+            clave = f"d{idx}_{digito}"
+            pos = mapa.get(clave)
+            if pos is None:
+                continue
+            cx, cy, radio = pos
+            cv2.putText(
+                img,
+                digito,
+                (cx - 6, cy + 5),
+                cv2.FONT_HERSHEY_SIMPLEX,
+                0.4,
+                (255, 255, 255),
+                1,
+                cv2.LINE_AA,
             )
 
     RUTA_UPLOADS_TOOLS.mkdir(parents=True, exist_ok=True)
@@ -204,18 +288,33 @@ def enviar(ruta: Path, modelo: str = MODELO_DEFAULT) -> None:
     print("-" * 60)
 
     img_bytes = ruta.read_bytes()
+    if len(img_bytes) > _MAX_BYTES:
+        mb = len(img_bytes) / (1024 * 1024)
+        lim = _MAX_BYTES // (1024 * 1024)
+        print(f"AVISO: La imagen pesa {mb:.1f} MB; el limite del API es {lim} MB (413 si la subes).")
+        print()
+
     body, ct = _multipart(
         {"modelo": modelo},
         {"imagen": (ruta.name, img_bytes)},
     )
 
-    conn = http.client.HTTPConnection(API_HOST, API_PORT, timeout=60)
-    conn.request("POST", "/api/detectar", body=body, headers={"Content-Type": ct})
-    resp = conn.getresponse()
-    data = json.loads(resp.read())
+    try:
+        conn = http.client.HTTPConnection(API_HOST, API_PORT, timeout=60)
+        conn.request("POST", "/api/detectar", body=body, headers={"Content-Type": ct})
+        resp = conn.getresponse()
+    except ConnectionRefusedError:
+        _mensaje_servidor_no_disponible()
+        return
 
-    print(f"Status HTTP: {resp.status}")
+    status = resp.status
+    raw = resp.read()
+    print(f"Status HTTP: {status}")
     print()
+    data = _parsear_cuerpo_json(raw, status)
+
+    if data is None:
+        return
 
     if not data.get("ok"):
         print(f"ERROR: {data.get('error') or data.get('detail')}")
@@ -228,6 +327,11 @@ def enviar(ruta: Path, modelo: str = MODELO_DEFAULT) -> None:
 
     print(f"Deteccion exitosa: {data['num_preguntas']} preguntas")
     print(f"  Marcadas: {n_marcadas}  |  Vacias: {n_vacias}  |  Multi-marca: {multi}")
+
+    dni = data.get("dni")
+    if dni is not None:
+        print(f"  DNI detectado: {dni or '(vacio)'}")
+
     print()
     print("  #  | Respuesta")
     print("-----|----------")
@@ -238,7 +342,7 @@ def enviar(ruta: Path, modelo: str = MODELO_DEFAULT) -> None:
 
     print()
 
-    out_path = _dibujar_resultados(ruta, modelo, respuestas)
+    out_path = _dibujar_resultados(ruta, modelo, respuestas, data.get("dni"))
     if out_path:
         print(f"Imagen con resultados: {out_path}")
         _abrir_imagen(out_path)
@@ -257,6 +361,8 @@ def _num_preguntas_modelo(modelo: str) -> int:
     data = json.loads(template_path.read_text(encoding="utf-8"))
     total = 0
     for col in data.get("outputColumns", []):
+        if not col.startswith("q"):
+            continue
         if ".." in col:
             parts = col.replace("q", "").split("..")
             total = max(total, int(parts[1]))
@@ -290,18 +396,33 @@ def enviar_revision(ruta: Path, modelo: str = MODELO_DEFAULT) -> None:
     print("-" * 60)
 
     img_bytes = ruta.read_bytes()
+    if len(img_bytes) > _MAX_BYTES:
+        mb = len(img_bytes) / (1024 * 1024)
+        lim = _MAX_BYTES // (1024 * 1024)
+        print(f"AVISO: La imagen pesa {mb:.1f} MB; el limite del API es {lim} MB (413 si la subes).")
+        print()
+
     body, ct = _multipart(
         {"modelo": modelo, "clave": json.dumps(clave)},
         {"imagen": (ruta.name, img_bytes)},
     )
 
-    conn = http.client.HTTPConnection(API_HOST, API_PORT, timeout=60)
-    conn.request("POST", "/api/revisar", body=body, headers={"Content-Type": ct})
-    resp = conn.getresponse()
-    data = json.loads(resp.read())
+    try:
+        conn = http.client.HTTPConnection(API_HOST, API_PORT, timeout=60)
+        conn.request("POST", "/api/revisar", body=body, headers={"Content-Type": ct})
+        resp = conn.getresponse()
+    except ConnectionRefusedError:
+        _mensaje_servidor_no_disponible()
+        return
 
-    print(f"Status HTTP: {resp.status}")
+    status = resp.status
+    raw = resp.read()
+    print(f"Status HTTP: {status}")
     print()
+    data = _parsear_cuerpo_json(raw, status)
+
+    if data is None:
+        return
 
     if not data.get("ok"):
         print(f"ERROR: {data.get('error') or data.get('detail')}")
@@ -315,6 +436,11 @@ def enviar_revision(ruta: Path, modelo: str = MODELO_DEFAULT) -> None:
           f"Invalidas: {resumen.get('invalidas', 0)}  |  Vacias: {resumen.get('sin_respuesta', 0)}")
     print(f"  Puntaje: {resumen.get('puntaje', 0)} / {resumen.get('puntaje_posible', 0)}  "
           f"({resumen.get('porcentaje', 0)}%)")
+
+    dni = data.get("dni")
+    if dni is not None:
+        print(f"  DNI detectado: {dni or '(vacio)'}")
+
     print()
     print("   #  | Detectada | Correcta | Resultado")
     print("------|-----------|----------|----------")
@@ -336,10 +462,14 @@ def enviar_revision(ruta: Path, modelo: str = MODELO_DEFAULT) -> None:
 
 def _inferir_modelo(ruta: Path) -> str | None:
     texto = ruta.name.lower() + "/" + "/".join(p.lower() for p in ruta.parts)
-    if "100" in texto or "cartilla100" in texto:
+    if "academia100" in texto or "academia" in texto:
+        return "academia100"
+    if "cartilla100" in texto:
         return "cartilla100"
-    if "30" in texto or "cartilla30" in texto:
+    if "cartilla30" in texto or "30" in texto:
         return "cartilla30"
+    if "100" in texto:
+        return "cartilla100"
     return None
 
 
