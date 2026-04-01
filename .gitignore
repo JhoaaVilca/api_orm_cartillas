@@ -8,6 +8,7 @@ results/
 uploads/
 salidas/
 logs/
+venv/
 
 # --- Credenciales ---
 api_keys.json
