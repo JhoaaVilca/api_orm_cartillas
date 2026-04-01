@@ -63,7 +63,7 @@ def main() -> None:
     row_clusters: list[list[tuple[int, int, int]]] = []
     cur = [pts_by_y[0]]
     for p in pts_by_y[1:]:
-        if abs(p[1] - np.mean([c[1] for c in cur])) < 55:
+        if abs(p[1] - np.mean([c[1] for c in cur])) < 120:
             cur.append(p)
         else:
             row_clusters.append(cur)
@@ -71,7 +71,7 @@ def main() -> None:
     row_clusters.append(cur)
 
     rows = [(float(np.mean([p[1] for p in cl])), cl)
-            for cl in row_clusters if len(cl) >= 10]
+            for cl in row_clusters if len(cl) >= 5]
     rows.sort(key=lambda r: r[0])
     print(f"Filas validas: {len(rows)}")
 

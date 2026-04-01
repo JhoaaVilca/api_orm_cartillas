@@ -4,8 +4,8 @@
     7872
   ],
   "bubbleDimensions": [
-    84,
-    84
+    103,
+    103
   ],
   "outputColumns": [
     "q1..100",
@@ -19,10 +19,10 @@
         "q1..25"
       ],
       "origin": [
-        6653,
-        3144
+        6448,
+        2889
       ],
-      "bubblesGap": 186,
+      "bubblesGap": 232,
       "labelsGap": 176
     },
     "MCQ_Col2_Q26_50": {
@@ -31,10 +31,10 @@
         "q26..50"
       ],
       "origin": [
-        7761,
-        3144
+        7430,
+        2889
       ],
-      "bubblesGap": 186,
+      "bubblesGap": 232,
       "labelsGap": 176
     },
     "MCQ_Col3_Q51_75": {
@@ -43,10 +43,10 @@
         "q51..75"
       ],
       "origin": [
-        8863,
-        3144
+        8554,
+        2889
       ],
-      "bubblesGap": 186,
+      "bubblesGap": 232,
       "labelsGap": 176
     },
     "MCQ_Col4_Q76_100": {
@@ -55,10 +55,10 @@
         "q76..100"
       ],
       "origin": [
-        9971,
-        3144
+        9646,
+        2889
       ],
-      "bubblesGap": 186,
+      "bubblesGap": 232,
       "labelsGap": 176
     },
     "DNI_Digits": {
@@ -67,15 +67,15 @@
         "d0..8"
       ],
       "bubbleDimensions": [
-        100,
-        100
+        157,
+        157
       ],
       "origin": [
-        1570,
-        4011
+        6500,
+        5500
       ],
-      "bubblesGap": 204,
-      "labelsGap": 230
+      "bubblesGap": 180,
+      "labelsGap": 150
     }
   }
 }
