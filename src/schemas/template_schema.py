@@ -115,6 +115,8 @@ TEMPLATE_SCHEMA = {
                                         "2d": {"type": "boolean"},
                                         "goodMatchPercent": {"type": "number"},
                                         "maxFeatures": {"type": "integer"},
+                                        "outputWidth": {"type": "integer"},
+                                        "outputHeight": {"type": "integer"},
                                         "reference": {"type": "string"},
                                     },
                                     "required": ["reference"],
