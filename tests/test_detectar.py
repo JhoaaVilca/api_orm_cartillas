@@ -17,6 +17,9 @@ class TestDetectarExito:
         data = resp.json()
         assert data["ok"] is True
         assert data["modelo"] == "cartilla30"
+        assert "debug_positions" in data
+        assert isinstance(data["debug_positions"], dict)
+        assert len(data["debug_positions"]) > 0
 
     def test_detecta_30_preguntas(self, client: TestClient, imagen_cartilla30: bytes, nombre_imagen: str):
         resp = client.post(
@@ -123,7 +126,7 @@ class TestDetectarErrores:
         assert "formato" in resp.json()["detail"].lower() or "soportado" in resp.json()["detail"].lower()
 
     def test_imagen_excede_tamano(self, client: TestClient):
-        enorme = b"\x00" * (16 * 1024 * 1024)  # 16 MB
+        enorme = b"\x00" * (26 * 1024 * 1024)  # 26 MB (por encima del limite API)
         resp = client.post(
             "/api/detectar",
             files={"imagen": ("enorme.png", enorme, "image/png")},

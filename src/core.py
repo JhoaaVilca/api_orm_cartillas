@@ -80,6 +80,7 @@ class ImageInstanceOps:
             # Overlay Transparencies
             alpha = 0.65
             omr_response = {}
+            debug_positions = {}
             multi_marked, multi_roll = 0, 0
 
             # TODO Make this part useful for visualizing status checks
@@ -191,10 +192,14 @@ class ImageInstanceOps:
                         steps += 1
 
                     field_block.shift = shift
-                    # print("Aligned field_block: ",field_block.name,"Corrected Shift:",
-                    #   field_block.shift,", dimensions:", field_block.dimensions,
-                    #   "origin:", field_block.origin,'\n')
-                # print("End Alignment")
+                    logger.info(
+                        "Aligned field_block: %s shift=%d origin=%s dimensions=%s",
+                        field_block.name,
+                        field_block.shift,
+                        field_block.origin,
+                        field_block.dimensions,
+                    )
+                logger.info("End Alignment")
 
             final_align = None
             if config.outputs.show_image_level >= 2:
@@ -298,20 +303,48 @@ class ImageInstanceOps:
                     #     InteractionUtils.show("QStrip: "+key+"-"+str(block_q_strip_no),
                     #     img[st[1] : end[1], st[0]+shift : end[0]+shift],0,config=config)
 
-                    # TODO: get rid of total_q_box_no
+                    # Preferencia de bolita más oscura (gap) al detectar cada pregunta
+                    dominant_idx = None
+                    if len(field_block_bubbles) > 1:
+                        row_intensities = all_q_strip_arrs[total_q_strip_no]
+                        sorted_intensities = sorted(enumerate(row_intensities), key=lambda x: x[1])
+                        if len(sorted_intensities) > 1:
+                            first_i, first_val = sorted_intensities[0]
+                            second_val = sorted_intensities[1][1]
+                            if second_val - first_val >= config.threshold_params.MIN_GAP:
+                                dominant_idx = first_i
+
                     detected_bubbles = []
+                    bubble_idx = 0
                     for bubble in field_block_bubbles:
-                        bubble_is_marked = (
-                            per_q_strip_threshold > all_q_vals[total_q_box_no]
+                        bubble_intensity = all_q_vals[total_q_box_no]
+                        x, y, field_value = (
+                            bubble.x + field_block.shift,
+                            bubble.y,
+                            bubble.field_value,
                         )
-                        total_q_box_no += 1
-                        if bubble_is_marked:
-                            detected_bubbles.append(bubble)
-                            x, y, field_value = (
-                                bubble.x + field_block.shift,
-                                bubble.y,
-                                bubble.field_value,
+
+                        bubble_is_marked = False
+                        if dominant_idx is not None:
+                            bubble_is_marked = (bubble_idx == dominant_idx)
+                        else:
+                            bubble_is_marked = per_q_strip_threshold > bubble_intensity
+
+                        # DEBUG: Log first question of first column for analysis
+                        if field_block.name == "MCQ_Col1_Q1_25" and bubble.field_label == "q1":
+                            logger.info(
+                                "DEBUG q1 %s: idx=%d intensity=%.1f thr=%.1f marked=%s dominant_idx=%s shift=%d",
+                                field_value,
+                                bubble_idx,
+                                bubble_intensity,
+                                per_q_strip_threshold,
+                                bubble_is_marked,
+                                dominant_idx,
+                                field_block.shift,
                             )
+
+                        if bubble_is_marked:
+                            detected_bubbles.append((bubble, bubble_intensity))
                             cv2.rectangle(
                                 final_marked,
                                 (int(x + box_w / 12), int(y + box_h / 12)),
@@ -322,7 +355,6 @@ class ImageInstanceOps:
                                 CLR_DARK_GRAY,
                                 3,
                             )
-
                             cv2.putText(
                                 final_marked,
                                 str(field_value),
@@ -344,20 +376,79 @@ class ImageInstanceOps:
                                 -1,
                             )
 
-                    for bubble in detected_bubbles:
-                        field_label, field_value = (
-                            bubble.field_label,
-                            bubble.field_value,
+                        total_q_box_no += 1
+                        bubble_idx += 1
+
+                    # Fallback: si no se detecta marca, tomar la burbuja más oscura cuando hay un salto claro
+                    if len(detected_bubbles) == 0 and len(field_block_bubbles) > 1:
+                        sorted_by_intensity = sorted(
+                            zip(field_block_bubbles, all_q_strip_arrs[total_q_strip_no]),
+                            key=lambda t: t[1],
                         )
-                        # Only send rolls multi-marked in the directory
+                        if len(sorted_by_intensity) >= 2:
+                            best_gap = sorted_by_intensity[1][1] - sorted_by_intensity[0][1]
+                            if best_gap >= config.threshold_params.MIN_GAP:
+                                detected_bubbles = [(sorted_by_intensity[0][0], sorted_by_intensity[0][1])]
+                                bubble = sorted_by_intensity[0][0]
+                                x, y = bubble.x + field_block.shift, bubble.y
+                                cv2.rectangle(
+                                    final_marked,
+                                    (int(x + box_w / 12), int(y + box_h / 12)),
+                                    (
+                                        int(x + box_w - box_w / 12),
+                                        int(y + box_h - box_h / 12),
+                                    ),
+                                    CLR_DARK_GRAY,
+                                    3,
+                                )
+
+                    # Mejora: si hay multi-detección con una burbuja claramente preferible, tomar la más oscura
+                    if len(detected_bubbles) > 1:
+                        best = min(detected_bubbles, key=lambda tup: tup[1])
+                        # second best intensity para diferencia
+                        others = sorted(detected_bubbles, key=lambda tup: tup[1])
+                        if len(others) > 1 and (others[1][1] - others[0][1] >= config.threshold_params.MIN_GAP):
+                            detected_bubbles = [best]
+
+                    # Guardar coordenada detectada en debug_positions (para dibujo con exactitud al resultado real)
+                    field_label = field_block_bubbles[0].field_label
+                    if len(detected_bubbles) == 1:
+                        bubble, _ = detected_bubbles[0]
+                        cx = bubble.x + field_block.shift + box_w / 2
+                        cy = bubble.y + box_h / 2
+                        debug_positions[field_label] = {
+                            "selected": bubble.field_value,
+                            "center": (int(cx), int(cy)),
+                            "radius": int(max(box_w, box_h) / 2),
+                        }
+
+                    elif len(detected_bubbles) > 1:
+                        pts = []
+                        for bubble, _ in detected_bubbles:
+                            cx = bubble.x + field_block.shift + box_w / 2
+                            cy = bubble.y + box_h / 2
+                            pts.append({
+                                "selected": bubble.field_value,
+                                "center": (int(cx), int(cy)),
+                                "radius": int(max(box_w, box_h) / 2),
+                            })
+                        debug_positions[field_label] = {"multi": pts}
+
+                    else:
+                        debug_positions[field_label] = {
+                            "selected": None,
+                            "center": None,
+                            "radius": int(max(box_w, box_h) / 2),
+                        }
+
+                    for bubble, _intensity in detected_bubbles:
+                        field_label, field_value = bubble.field_label, bubble.field_value
                         multi_marked_local = field_label in omr_response
                         omr_response[field_label] = (
                             (omr_response[field_label] + field_value)
                             if multi_marked_local
                             else field_value
                         )
-                        # TODO: generalize this into identifier
-                        # multi_roll = multi_marked_local and "Roll" in str(q)
                         multi_marked = multi_marked or multi_marked_local
 
                     if len(detected_bubbles) == 0:
@@ -373,6 +464,7 @@ class ImageInstanceOps:
 
                     block_q_strip_no += 1
                     total_q_strip_no += 1
+
                 # /for field_block
 
             per_omr_threshold_avg /= total_q_strip_no
@@ -427,6 +519,7 @@ class ImageInstanceOps:
                 for i in range(config.outputs.save_image_level):
                     self.save_image_stacks(i + 1, name, save_dir)
 
+            omr_response["_debug_positions"] = debug_positions
             return omr_response, final_marked, multi_marked, multi_roll
 
         except Exception as e:

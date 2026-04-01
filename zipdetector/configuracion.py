@@ -16,6 +16,7 @@ LOG_DIR = RAIZ_PROYECTO / "logs"
 EXTENSIONES_IMAGEN = (".png", ".jpg", ".jpeg")
 NOMBRE_PLANTILLA = "template.json"
 
-MAX_IMAGEN_BYTES = 15 * 1024 * 1024  # 15 MB
+# Cartillas escaneadas en alta resolucion (p. ej. academia100 nativo ~22 MB)
+MAX_IMAGEN_BYTES = 25 * 1024 * 1024  # 25 MB
 DIAS_RETENCION_DEBUG = 14
 INTERVALO_LIMPIEZA_HORAS = 6

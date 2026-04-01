@@ -48,6 +48,9 @@ ZipgradeDetectorIA/
 |   |   |-- template.json
 |   |   |-- config.json
 |   |   |-- planilla100.jpg
+|   |-- academia100/                # 100 preguntas, hoja horizontal tipo APAEC (4x25, A-E)
+|   |   |-- template.json
+|   |   |-- config.json
 |
 |-- uploads/                        # Archivos generados (NO versionado)
 |   |-- debug/                      # Imagenes de revision generadas por /api/revisar
@@ -254,6 +257,7 @@ El directorio `uploads/` esta montado como servidor de archivos estaticos. Permi
 |------------- |-----------|----------|------------- |
 | cartilla30   | 30        | A-E      | Funcionando  |
 | cartilla100  | 100       | A-E      | Funcionando  |
+| academia100  | 100       | A-E      | Calibrada contra academia100.jpg (11930x7872); reejecutar medir si cambia el escaneo |
 | cartilla20   | 20        | A-E      | Pendiente    |
 | cartilla50   | 50        | A-E      | Pendiente    |
 

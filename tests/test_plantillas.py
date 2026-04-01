@@ -9,7 +9,7 @@ class TestPlantillas:
         resp = client.get("/api/plantillas")
         assert resp.status_code == 200
         data = resp.json()
-        assert len(data["plantillas"]) >= 2
+        assert len(data["plantillas"]) >= 3
 
     def test_cartilla30_presente(self, client: TestClient):
         resp = client.get("/api/plantillas")
@@ -44,6 +44,23 @@ class TestPlantillas:
         plantillas = resp.json()["plantillas"]
         cartilla100 = next(p for p in plantillas if p["nombre"] == "cartilla100")
         assert cartilla100["tiene_config"] is True
+
+    def test_academia100_presente(self, client: TestClient):
+        resp = client.get("/api/plantillas")
+        nombres = [p["nombre"] for p in resp.json()["plantillas"]]
+        assert "academia100" in nombres
+
+    def test_academia100_tiene_100_preguntas(self, client: TestClient):
+        resp = client.get("/api/plantillas")
+        plantillas = resp.json()["plantillas"]
+        ac = next(p for p in plantillas if p["nombre"] == "academia100")
+        assert ac["num_preguntas"] == 100
+
+    def test_academia100_tiene_config(self, client: TestClient):
+        resp = client.get("/api/plantillas")
+        plantillas = resp.json()["plantillas"]
+        ac = next(p for p in plantillas if p["nombre"] == "academia100")
+        assert ac["tiene_config"] is True
 
     def test_estructura_cada_plantilla(self, client: TestClient):
         resp = client.get("/api/plantillas")

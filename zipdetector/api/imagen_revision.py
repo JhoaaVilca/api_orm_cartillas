@@ -7,6 +7,7 @@ import logging
 import time
 from datetime import datetime, timedelta
 from pathlib import Path
+from typing import Any
 
 import cv2
 import numpy as np
@@ -20,8 +21,16 @@ from zipdetector.configuracion import (
 logger = logging.getLogger("zipdetector")
 
 FIELD_TYPES = {
-    "QTYPE_MCQ4": ["A", "B", "C", "D"],
-    "QTYPE_MCQ5": ["A", "B", "C", "D", "E"],
+    "QTYPE_MCQ4": {"values": ["A", "B", "C", "D"], "direction": "horizontal"},
+    "QTYPE_MCQ5": {"values": ["A", "B", "C", "D", "E"], "direction": "horizontal"},
+    "QTYPE_INT": {
+        "values": ["0", "1", "2", "3", "4", "5", "6", "7", "8", "9"],
+        "direction": "vertical",
+    },
+    "QTYPE_INT_FROM_1": {
+        "values": ["1", "2", "3", "4", "5", "6", "7", "8", "9", "0"],
+        "direction": "vertical",
+    },
 }
 
 VERDE_BGR = (0, 200, 0)
@@ -60,8 +69,7 @@ def _construir_mapa_burbujas(modelo: str) -> tuple[dict[str, tuple[int, int, int
 
     template = json.loads(template_path.read_text(encoding="utf-8"))
     page_dims = template["pageDimensions"]
-    bub_w, bub_h = template["bubbleDimensions"]
-    radio = min(bub_w, bub_h) // 2
+    global_bub_w, global_bub_h = template["bubbleDimensions"]
 
     mapa: dict[str, tuple[int, int, int]] = {}
     for bloque in template["fieldBlocks"].values():
@@ -69,13 +77,24 @@ def _construir_mapa_burbujas(modelo: str) -> tuple[dict[str, tuple[int, int, int
         b_gap = bloque["bubblesGap"]
         l_gap = bloque["labelsGap"]
         field_type = bloque.get("fieldType", "")
-        valores = FIELD_TYPES.get(field_type, bloque.get("bubbleValues", []))
+        ft_info = FIELD_TYPES.get(field_type)
+        valores = ft_info["values"] if ft_info else bloque.get("bubbleValues", [])
+        direction = ft_info["direction"] if ft_info else "horizontal"
         etiquetas = _expandir_labels(bloque["fieldLabels"])
+
+        blk_bub = bloque.get("bubbleDimensions")
+        bub_w = blk_bub[0] if blk_bub else global_bub_w
+        bub_h = blk_bub[1] if blk_bub else global_bub_h
+        radio = min(bub_w, bub_h) // 2
 
         for qi, label in enumerate(etiquetas):
             for vi, valor in enumerate(valores):
-                x = ox + vi * b_gap + bub_w // 2
-                y = oy + qi * l_gap + bub_h // 2
+                if direction == "vertical":
+                    x = ox + qi * l_gap + bub_w // 2
+                    y = oy + vi * b_gap + bub_h // 2
+                else:
+                    x = ox + vi * b_gap + bub_w // 2
+                    y = oy + qi * l_gap + bub_h // 2
                 mapa[f"{label}_{valor}"] = (x, y, radio)
 
     return mapa, page_dims
@@ -85,9 +104,10 @@ def generar_imagen_revision(
     contenido_imagen: bytes,
     modelo: str,
     respuestas: list[dict],
+    dni: str | None = None,
+    debug_positions: dict[str, dict[str, Any]] | None = None,
 ) -> bytes | None:
-    """Genera PNG con circulos verde (correcta) / rojo (incorrecta/invalida).
-
+    """Genera PNG con circulos verde (correcta) / rojo (incorrecta/invalida), DNI azul y puntos debug.    Además marca los puntos de detección reales (debug) para verificar alineación.
     Cada dict en respuestas debe tener: numero, detectada, marca.
     marca: "C" = correcta (verde), "X" = incorrecta (rojo), "I" = invalida (rojo).
     """
@@ -124,6 +144,40 @@ def generar_imagen_revision(
             cv2.circle(overlay, (cx, cy), radio, color_relleno, -1)
             cv2.circle(img, (cx, cy), radio, color_borde, 2)
 
+    if dni:
+        color_dni_relleno = (100, 150, 230)
+        color_dni_borde = (70, 100, 180)
+        for idx, digito in enumerate(dni):
+            if not digito.isdigit():
+                continue
+            clave = f"d{idx}_{digito}"
+            pos = mapa.get(clave)
+            if not pos:
+                continue
+            cx, cy, radio = pos
+            cv2.circle(overlay, (cx, cy), radio, color_dni_relleno, -1)
+            cv2.circle(img, (cx, cy), radio, color_dni_borde, 2)
+
+    if debug_positions:
+        for label, info in debug_positions.items():
+            if not info:
+                continue
+            center = info.get("center")
+            if not center or len(center) != 2:
+                continue
+            cx, cy = int(center[0]), int(center[1])
+            cv2.circle(img, (cx, cy), 4, (0, 255, 255), -1)
+            cv2.putText(
+                img,
+                label,
+                (cx + 6, cy - 6),
+                cv2.FONT_HERSHEY_SIMPLEX,
+                0.4,
+                (0, 255, 255),
+                1,
+                cv2.LINE_AA,
+            )
+
     cv2.addWeighted(overlay, ALPHA, img, 1 - ALPHA, 0, img)
 
     for resp in respuestas:
@@ -147,6 +201,27 @@ def generar_imagen_revision(
                 cv2.FONT_HERSHEY_SIMPLEX, 0.4, (255, 255, 255), 1, cv2.LINE_AA,
             )
 
+    if debug_positions:
+        for label, info in debug_positions.items():
+            if not info:
+                continue
+            center = info.get("center")
+            radius = info.get("radius")
+            if center and isinstance(center, (tuple, list)):
+                cx, cy = int(center[0]), int(center[1])
+                r = int(radius or 10)
+                cv2.circle(img, (cx, cy), r, (0, 255, 255), 2)
+                cv2.putText(
+                    img,
+                    label,
+                    (cx + r + 2, cy - 2),
+                    cv2.FONT_HERSHEY_SIMPLEX,
+                    0.4,
+                    (0, 255, 255),
+                    1,
+                    cv2.LINE_AA,
+                )
+
     ok, buf = cv2.imencode(".png", img)
     if not ok:
         return None
@@ -162,6 +237,8 @@ def guardar_imagen_debug(png_bytes: bytes, modelo: str) -> str:
     if template_path.is_file():
         data = json.loads(template_path.read_text(encoding="utf-8"))
         for col in data.get("outputColumns", []):
+            if not col.startswith("q"):
+                continue
             if ".." in col:
                 parts = col.replace("q", "").split("..")
                 num_preguntas = max(num_preguntas, int(parts[1]))

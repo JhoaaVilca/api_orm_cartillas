@@ -145,6 +145,8 @@ def _listar_plantillas() -> list[PlantillaInfo]:
             cols = data.get("outputColumns", [])
             num = 0
             for col in cols:
+                if not col.startswith("q"):
+                    continue
                 if ".." in col:
                     parts = col.replace("q", "").split("..")
                     num = max(num, int(parts[1]))
@@ -218,15 +220,71 @@ def _detectar_imagen(contenido: bytes, nombre: str, workspace: Path, preprocesar
             shutil.rmtree(tmp_template_path, ignore_errors=True)
 
 
+def _columnas_solo_preguntas(resultado: dict) -> list[str]:
+    """Orden de columnas q1..qN sin incluir d0..d8 ni otras claves del OMR."""
+    answers = resultado.get("answers") or {}
+    orden = resultado.get("output_columns_order")
+    if orden:
+        qs = [c for c in orden if c.startswith("q")]
+        if qs:
+            return qs
+    return sorted(
+        (k for k in answers if k.startswith("q")),
+        key=lambda k: int(k.replace("q", "")),
+    )
+
+
 def _extraer_respuestas(resultado: dict) -> list[RespuestaPregunta]:
     answers = resultado.get("answers") or {}
-    columnas = resultado.get("output_columns_order") or sorted(
-        answers.keys(), key=lambda k: int(k.replace("q", ""))
-    )
+    columnas = _columnas_solo_preguntas(resultado)
     return [
         RespuestaPregunta(numero=int(col.replace("q", "")), detectada=answers.get(col, ""))
         for col in columnas
     ]
+
+
+def _extraer_dni(resultado: dict) -> str | None:
+    """Concatena digitos d0..d8 del resultado OMR para formar el DNI.
+
+    Retorna None si no hay columnas de digitos en el resultado.
+    Retorna cadena vacia si todas las columnas estan vacias.
+    """
+    from collections import Counter
+
+    answers = resultado.get("answers") or {}
+    columnas = resultado.get("output_columns_order") or []
+    digit_cols = sorted(
+        [c for c in columnas if c.startswith("d") and c[1:].isdigit()],
+        key=lambda c: int(c[1:]),
+    )
+    if not digit_cols:
+        return None
+
+    resolved_digits = []
+    for col in digit_cols:
+        raw_value = str(answers.get(col, "") or "").strip()
+        if not raw_value:
+            resolved_digits.append("")
+            continue
+
+        # Si hay multi-marca, tomamos el digito más frecuente; sino el solo.
+        digits = [ch for ch in raw_value if ch.isdigit()]
+        if not digits:
+            resolved_digits.append("")
+            continue
+
+        if len(digits) == 1:
+            resolved_digits.append(digits[0])
+            continue
+
+        freq = Counter(digits)
+        resolved_digits.append(freq.most_common(1)[0][0])
+
+    if not any(resolved_digits):
+        return ""
+
+    dni = "".join(resolved_digits)
+    return dni
 
 
 # ---------------------------------------------------------------------------
@@ -270,12 +328,15 @@ async def detectar(
         return DeteccionResponse(ok=False, error=resultado.get("error", "Error en deteccion"), modelo=modelo)
 
     respuestas = _extraer_respuestas(resultado)
+    dni = _extraer_dni(resultado)
     return DeteccionResponse(
         ok=True,
         modelo=modelo,
         num_preguntas=len(respuestas),
         respuestas=respuestas,
+        dni=dni,
         imagen_verificada=resultado.get("_imagen_verificada_b64") if incluir_imagen else None,
+        debug_positions=resultado.get("_debug_positions"),
     )
 
 
@@ -290,9 +351,7 @@ def _calificar_respuestas(
     Multi-marca (2+ letras en una pregunta) se considera invalida (marca 'I').
     """
     answers = resultado.get("answers") or {}
-    columnas = resultado.get("output_columns_order") or sorted(
-        answers.keys(), key=lambda k: int(k.replace("q", ""))
-    )
+    columnas = _columnas_solo_preguntas(resultado)
 
     respuestas: list[RespuestaPregunta] = []
     correctas = incorrectas = invalidas = sin_respuesta = 0
@@ -388,13 +447,16 @@ async def calificar(
     resumen.puntaje_posible = puntaje_posible
     resumen.porcentaje = round(resumen.puntaje / puntaje_posible * 100, 2) if puntaje_posible > 0 else 0.0
 
+    dni = _extraer_dni(resultado)
     return CalificacionResponse(
         ok=True,
         modelo=modelo,
         num_preguntas=len(respuestas),
         respuestas=respuestas,
+        dni=dni,
         resumen=resumen,
         imagen_verificada=resultado.get("_imagen_verificada_b64") if incluir_imagen else None,
+        debug_positions=resultado.get("_debug_positions"),
     )
 
 
@@ -431,21 +493,32 @@ async def revisar(
     resumen.puntaje_posible = puntaje_posible
     resumen.porcentaje = round(resumen.puntaje / puntaje_posible * 100, 2) if puntaje_posible > 0 else 0.0
 
+    dni = _extraer_dni(resultado)
+
     imagen_url = None
     ruta_debug = None
-    png_bytes = generar_imagen_revision(
-        contenido, modelo, [r.model_dump() for r in respuestas]
-    )
-    if png_bytes:
-        ruta_debug = guardar_imagen_debug(png_bytes, modelo)
-        imagen_url = f"/uploads/{ruta_debug}"
+    try:
+        png_bytes = generar_imagen_revision(
+            contenido,
+            modelo,
+            [r.model_dump() for r in respuestas],
+            dni=dni,
+            debug_positions=resultado.get("_debug_positions"),
+        )
+        if png_bytes:
+            ruta_debug = guardar_imagen_debug(png_bytes, modelo)
+            imagen_url = f"/uploads/{ruta_debug}"
+    except Exception:
+        logger.exception("Fallo al generar o guardar imagen de revision (modelo=%s)", modelo)
 
     return RevisionResponse(
         ok=True,
         modelo=modelo,
         num_preguntas=len(respuestas),
         respuestas=respuestas,
+        dni=dni,
         resumen=resumen,
         imagen_revision_url=imagen_url,
         ruta_debug=ruta_debug,
+        debug_positions=resultado.get("_debug_positions"),
     )

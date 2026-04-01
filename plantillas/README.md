@@ -25,6 +25,7 @@ plantillas/
 | 30        | cartilla30        | "q1..30"      |
 | 50        | cartilla50        | "q1..50"      |
 | 100       | cartilla100       | "q1..100"     |
+| 100       | academia100       | "q1..100"     (horizontal APAEC: 4 columnas x 25, A-E) |
 
 ---
 

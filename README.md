@@ -166,6 +166,7 @@ Para integrar esta API en tu sistema (PHP, JavaScript, Python, etc.), consultar 
 |-------------|-----------|----------|---------------------------|
 | cartilla30  | 30        | 2        | plantillas/cartilla30/    |
 | cartilla100 | 100       | 4        | plantillas/cartilla100/   |
+| academia100 | 100     | 4        | plantillas/academia100/ (APAEC; template acorde a academia100.jpg) |
 
 ---
 

@@ -24,6 +24,9 @@ class TestRevisarExito:
         data = resp.json()
         assert data["ok"] is True
         assert data["modelo"] == "cartilla30"
+        assert "debug_positions" in data
+        assert isinstance(data["debug_positions"], dict)
+        assert len(data["debug_positions"]) > 0
 
     def test_tiene_imagen_revision_url(
         self,
@@ -96,6 +99,54 @@ class TestRevisarExito:
         marcas_validas = {"C", "X", "I", None}
         for r in data["respuestas"]:
             assert r["marca"] in marcas_validas
+
+
+class TestRevisarAcademia100:
+    """Regresion: /api/revisar con plantilla academia (q + d0..8) no debe devolver 500."""
+
+    def test_revision_academia100_ok(
+        self,
+        client: TestClient,
+        imagen_pequena_omr: bytes,
+        clave_ejemplo_100: dict,
+        limpiar_debug,
+    ):
+        resp = client.post(
+            "/api/revisar",
+            files={"imagen": ("prueba.png", imagen_pequena_omr, "image/png")},
+            data={"modelo": "academia100", "clave": json.dumps(clave_ejemplo_100)},
+        )
+        assert resp.status_code == 200, resp.text
+        data = resp.json()
+        assert data["ok"] is True
+        assert data["num_preguntas"] == 100
+        assert "dni" in data
+        assert isinstance(data["dni"], str)
+        assert len(data["dni"]) in (0, 9)
+        assert data["imagen_revision_url"] is not None
+        assert data["ruta_debug"] is not None
+
+    def test_extraer_dni_normaliza_multimarca(self):
+        from zipdetector.api.app import _extraer_dni
+
+        resultado = {
+            "answers": {
+                "d0": "03",
+                "d1": "1",
+                "d2": "4",
+                "d3": "9",
+                "d4": "2",
+                "d5": "7",
+                "d6": "1",
+                "d7": "6",
+                "d8": "0",
+            },
+            "output_columns_order": [f"d{i}" for i in range(9)],
+        }
+
+        dni = _extraer_dni(resultado)
+        assert dni.isdigit()
+        assert len(dni) == 9
 
 
 class TestRevisarErrores:
