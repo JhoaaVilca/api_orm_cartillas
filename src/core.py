@@ -311,8 +311,22 @@ class ImageInstanceOps:
                         if len(sorted_intensities) > 1:
                             first_i, first_val = sorted_intensities[0]
                             second_val = sorted_intensities[1][1]
-                            if second_val - first_val >= config.threshold_params.MIN_GAP:
+                            abs_gap = second_val - first_val
+                            # Gap absoluto
+                            if abs_gap >= config.threshold_params.MIN_GAP:
                                 dominant_idx = first_i
+                            else:
+                                # Gap relativo: útil para fotos de celular con bajo contraste
+                                intensity_range = sorted_intensities[-1][1] - first_val
+                                rel_min_gap = config.threshold_params.get(
+                                    "RELATIVE_MIN_GAP", 0
+                                )
+                                if (
+                                    rel_min_gap > 0
+                                    and intensity_range > 0
+                                    and abs_gap / intensity_range >= rel_min_gap
+                                ):
+                                    dominant_idx = first_i
 
                     detected_bubbles = []
                     bubble_idx = 0
@@ -387,7 +401,12 @@ class ImageInstanceOps:
                         )
                         if len(sorted_by_intensity) >= 2:
                             best_gap = sorted_by_intensity[1][1] - sorted_by_intensity[0][1]
-                            if best_gap >= config.threshold_params.MIN_GAP:
+                            intensity_range = sorted_by_intensity[-1][1] - sorted_by_intensity[0][1]
+                            rel_min_gap = config.threshold_params.get("RELATIVE_MIN_GAP", 0)
+                            gap_ok = best_gap >= config.threshold_params.MIN_GAP
+                            if not gap_ok and rel_min_gap > 0 and intensity_range > 0:
+                                gap_ok = best_gap / intensity_range >= rel_min_gap
+                            if gap_ok:
                                 detected_bubbles = [(sorted_by_intensity[0][0], sorted_by_intensity[0][1])]
                                 bubble = sorted_by_intensity[0][0]
                                 x, y = bubble.x + field_block.shift, bubble.y
@@ -404,11 +423,27 @@ class ImageInstanceOps:
 
                     # Mejora: si hay multi-detección con una burbuja claramente preferible, tomar la más oscura
                     if len(detected_bubbles) > 1:
-                        best = min(detected_bubbles, key=lambda tup: tup[1])
-                        # second best intensity para diferencia
                         others = sorted(detected_bubbles, key=lambda tup: tup[1])
-                        if len(others) > 1 and (others[1][1] - others[0][1] >= config.threshold_params.MIN_GAP):
-                            detected_bubbles = [best]
+                        abs_gap = others[1][1] - others[0][1]
+                        intensity_range = others[-1][1] - others[0][1] if len(others) > 1 else 0
+                        rel_min_gap = config.threshold_params.get("RELATIVE_MIN_GAP", 0)
+                        gap_ok = abs_gap >= config.threshold_params.MIN_GAP
+                        if not gap_ok and rel_min_gap > 0 and intensity_range > 0:
+                            gap_ok = abs_gap / intensity_range >= rel_min_gap
+                        if gap_ok:
+                            detected_bubbles = [others[0]]
+
+                    # Si aún hay 3+ detecciones (caso típico de foto celular con
+                    # iluminación desigual), forzar la burbuja más oscura como
+                    # respuesta siempre que tenga al menos un gap mínimo de 10
+                    if len(detected_bubbles) >= 3:
+                        others = sorted(detected_bubbles, key=lambda tup: tup[1])
+                        force_gap = others[1][1] - others[0][1]
+                        if force_gap >= 10:
+                            detected_bubbles = [others[0]]
+                        else:
+                            # Ninguna destaca, dejar vacío (error de threshold)
+                            detected_bubbles = []
 
                     # Guardar coordenada detectada en debug_positions (para dibujo con exactitud al resultado real)
                     field_label = field_block_bubbles[0].field_label

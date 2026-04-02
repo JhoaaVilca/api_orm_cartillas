@@ -29,6 +29,7 @@ CONFIG_SCHEMA = {
                     "enum": ["white", "black"],
                     "type": "string",
                 },
+                "RELATIVE_MIN_GAP": {"type": "number", "minimum": 0, "maximum": 1},
             },
         },
         "alignment_params": {
