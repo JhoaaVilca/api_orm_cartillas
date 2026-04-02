@@ -19,13 +19,14 @@ plantillas/
 
 ## Convenciones de nombres
 
-| Preguntas | Nombre de carpeta | outputColumns |
-| --------- | ----------------- | ------------- |
-| 20        | cartilla20        | "q1..20"      |
-| 30        | cartilla30        | "q1..30"      |
-| 50        | cartilla50        | "q1..50"      |
-| 100       | cartilla100       | "q1..100"     |
-| 100       | academia100       | "q1..100"     (horizontal APAEC: 4 columnas x 25, A-E) |
+| Preguntas | Nombre de carpeta | outputColumns | Notas |
+| --------- | ----------------- | ------------- | ----- |
+| 20        | cartilla20        | "q1..20"      | Pendiente |
+| 30        | cartilla30        | "q1..30"      | Funcionando |
+| 50        | cartilla50        | "q1..50"      | Pendiente |
+| 100       | cartilla100       | "q1..100"     | Funcionando |
+| 100       | academia100       | "q1..100"     | Horizontal APAEC (reemplazado por academia100v1) |
+| 100 + DNI | academia100v1     | "q1..100", "d0..7" | Horizontal APAEC v1: FeatureBasedAlignment, DNI 8 digitos, validacion de calidad |
 
 ---
 

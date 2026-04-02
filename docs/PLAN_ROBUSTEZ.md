@@ -366,88 +366,98 @@ def test_sombra_parcial():
 
 ---
 
-## 3. Orden de Implementación
+## 3. Orden de Implementacion
 
 ```
-SPRINT 1 (Impacto inmediato)
-├── 1.1 Detector de desenfoque
-├── 1.2 Validación de resolución
-├── 1.4 Validación de brillo
-├── 2.1 Corrección de iluminación (shadow removal)
-└── 3.2 Validación post-alineación
+SPRINT 1 (Impacto inmediato) -- COMPLETADO
+├── [x] 1.1 Detector de desenfoque (src/validators/quality.py)
+├── [x] 1.2 Validacion de resolucion (src/validators/quality.py)
+├── [x] 1.4 Validacion de brillo y contraste (src/validators/quality.py)
+├── [x] 2.1 Correccion de iluminacion (src/processors/IlluminationCorrection.py)
+├── [x] 3.1 Lowe ratio test y min_matches (src/processors/FeatureBasedAlignment.py)
+├── [x] 3.2 Validacion post-alineacion: det(H), reproyeccion, inliers
+├── [x] 5.1 Feedback calidad en API (calidad_imagen + calidad_alineacion)
+└── [x] 7.1 Tests de robustez (tests/test_robustez.py, 20 tests)
 
-SPRINT 2 (Alineación robusta)  
-├── 2.2 Corrección de rotación (deskew)
-├── 3.1 Mejorar FeatureBasedAlignment (Lowe test, más features)
+SPRINT 2 (Alineacion robusta)  
+├── 2.2 Correccion de rotacion (deskew)
 ├── 3.3 Auto-align bidireccional
-└── 1.5 Detección de cartilla presente
+├── 1.5 Deteccion de cartilla presente
+└── 1.3 Validacion de aspecto/proporcion
 
-SPRINT 3 (Detección precisa)
+SPRINT 3 (Deteccion precisa)
 ├── 4.1 Threshold adaptativo por zona
 ├── 4.2 Score de confianza por pregunta
 ├── 4.3 Multi-marca mejorada
-└── 4.4 Detección de fila vacía mejorada
+└── 4.4 Deteccion de fila vacia mejorada
 
 SPRINT 4 (Experiencia web)
-├── 5.1 Respuesta enriquecida de calidad
-├── 5.2 Endpoint de pre-validación
-├── 5.4 Imagen de revisión mejorada
-└── 6.1 Validación de DNI
+├── 5.2 Endpoint de pre-validacion
+├── 5.4 Imagen de revision mejorada (circulos amarillos, confianza)
+└── 6.1 Validacion de DNI
 
 SPRINT 5 (Avanzado)
-├── 2.3 Corrección de perspectiva
+├── 2.3 Correccion de perspectiva
 ├── 3.4 Fallback en cascada
 ├── 5.3 Modo de reintentos
-└── 7.1 Suite de tests de robustez
+└── 7.1 Suite de tests de robustez extendida
 
 CONTINUO
-├── 7.2 Métricas de producción
+├── 7.2 Metricas de produccion
 └── 7.3 Dataset de entrenamiento
 ```
 
 ---
 
-## 4. Archivos a Crear/Modificar
+## 4. Archivos Creados/Modificados
 
-### Archivos nuevos
-| Archivo | Propósito |
+### Archivos creados (Sprint 1)
+| Archivo | Proposito | Estado |
+|---------|-----------|--------|
+| `src/validators/__init__.py` | Package de validadores | Hecho |
+| `src/validators/quality.py` | Validacion de calidad (nitidez, brillo, contraste, resolucion) | Hecho |
+| `src/processors/IlluminationCorrection.py` | Correccion de sombras e iluminacion | Hecho |
+| `tests/test_robustez.py` | Tests de calidad, iluminacion, pipeline, imagenes degradadas (20 tests) | Hecho |
+
+### Archivos por crear (Sprints futuros)
+| Archivo | Proposito |
 |---------|-----------|
-| `src/validators/__init__.py` | Package de validadores |
-| `src/validators/quality.py` | Validación de calidad de imagen (nitidez, brillo, resolución) |
-| `src/processors/IlluminationCorrection.py` | Corrección de sombras e iluminación |
-| `src/processors/Deskew.py` | Detección y corrección de rotación |
-| `src/processors/PerspectiveCorrection.py` | Corrección de perspectiva trapezoidal |
-| `tests/test_calidad_imagen.py` | Tests de validación de calidad |
-| `tests/test_robustez.py` | Tests con imágenes degradadas sintéticamente |
+| `src/processors/Deskew.py` | Deteccion y correccion de rotacion |
+| `src/processors/PerspectiveCorrection.py` | Correccion de perspectiva trapezoidal |
 
-### Archivos a modificar
+### Archivos modificados (Sprint 1)
+| Archivo | Cambio | Estado |
+|---------|--------|--------|
+| `src/single_image.py` | Validacion calidad antes de preprocessors, extraccion calidad alineacion | Hecho |
+| `src/processors/FeatureBasedAlignment.py` | Lowe ratio test, min_matches, validacion post-alineacion (det H, reproyeccion, inliers) | Hecho |
+| `zipdetector/api/app.py` | Calidad en respuestas de todos los endpoints POST | Hecho |
+| `zipdetector/api/modelos.py` | CalidadImagenResponse, calidad_imagen/calidad_alineacion en responses | Hecho |
+
+### Archivos por modificar (Sprints futuros)
 | Archivo | Cambio |
 |---------|--------|
-| `src/single_image.py` | Agregar validación de calidad antes de preprocessors |
 | `src/core.py` | Threshold adaptativo por zona, score de confianza, auto-align bidireccional |
-| `src/processors/FeatureBasedAlignment.py` | Lowe ratio test, validación post-alineación, más features |
-| `zipdetector/api/app.py` | Nuevo endpoint `/api/validar-imagen`, respuesta enriquecida |
-| `zipdetector/api/modelos.py` | Nuevos modelos Pydantic para calidad y confianza |
-| `zipdetector/api/imagen_revision.py` | Círculos amarillos, indicadores de confianza |
-| `plantillas/academia100v1/config.json` | Nuevos parámetros de alineación y validación |
-| `src/schemas/config_schema.py` | Nuevos campos de configuración |
+| `zipdetector/api/app.py` | Endpoint `/api/validar-imagen` |
+| `zipdetector/api/imagen_revision.py` | Circulos amarillos, indicadores de confianza |
+| `src/schemas/config_schema.py` | Nuevos campos de configuracion |
 
 ---
 
 ## 5. Resumen de Riesgos por Escenario
 
-| Escenario | Estado Actual | Después del Plan |
+| Escenario | Estado Actual | Despues del Plan |
 |-----------|---------------|-----------------|
-| Foto borrosa | Procesada silenciosamente → resultados malos | Rechazada con mensaje claro |
-| Sombra parcial | Falsos positivos/negativos | Corrección automática de iluminación |
-| Foto rotada ~10° | ORB compensa parcialmente | Deskew + ORB = corrección completa |
-| Foto rotada >20° | Fallo silencioso probable | Detectada y rechazada con mensaje |
-| Foto en ángulo (perspectiva) | ORB + homography parcialmente | Corrección de perspectiva dedicada |
-| Mala iluminación (oscura/clara) | Threshold global falla | Validación + corrección adaptativa |
-| Marca parcial (borrón) | Multi-marca o falso positivo | Score de confianza + detección mejorada |
-| Estudiante no marcó nada | Funciona correctamente | Sin cambio |
-| Cartilla cortada en la foto | Procesada → resultados parciales | Rechazada (aspecto/features) |
-| Resolución muy baja | Procesada → mala alineación | Rechazada (mínimo 800px) |
+| Foto borrosa | **RESUELTO** (Sprint 1): Rechazada con `calidad_imagen.error_bloqueante` | -- |
+| Sombra parcial | **RESUELTO** (Sprint 1): `IlluminationCorrection` disponible como preprocessor | Activar en templates que lo necesiten |
+| Mala iluminacion (oscura/clara) | **RESUELTO** (Sprint 1): Advertencia o rechazo segun severidad | -- |
+| Resolucion baja | **RESUELTO** (Sprint 1): Advertencia (<600px) o rechazo (<400px) | -- |
+| Alineacion fallida | **RESUELTO** (Sprint 1): Validacion homografia, retorna original si falla | -- |
+| Foto rotada ~10° | ORB compensa parcialmente | Deskew + ORB = correccion completa (Sprint 2) |
+| Foto rotada >20° | Fallo silencioso probable | Detectada y rechazada con mensaje (Sprint 2) |
+| Foto en angulo (perspectiva) | ORB + homography parcialmente | Correccion de perspectiva dedicada (Sprint 5) |
+| Marca parcial (borron) | Multi-marca o falso positivo | Score de confianza + deteccion mejorada (Sprint 3) |
+| Estudiante no marco nada | Funciona correctamente | Sin cambio |
+| Cartilla cortada en la foto | Procesada, resultados parciales | Rechazada (aspecto/features, Sprint 2) |
 | Flash del celular (reflejo) | Zona blanca → falsas vacías | Corrección de iluminación mitiga parcialmente |
 
 ---

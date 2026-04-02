@@ -12,6 +12,9 @@ Internet / LAN del colegio
     [nginx:80/443]          <-- rate limit por IP, HTTPS, headers seguridad
          |
     [api:8100 x4 workers]   <-- Gunicorn + UvicornWorker, auth por API key
+         |                       validacion de calidad de imagen
+         |                       correccion de iluminacion
+         |                       alineacion ORB + validacion homografia
          |
     [uploads/ + logs/]       <-- volumenes persistentes en el host
 ```

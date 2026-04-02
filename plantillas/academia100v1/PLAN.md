@@ -1,9 +1,19 @@
-# PLAN: Detección de plantilla academia100v1
+# PLAN: Deteccion de plantilla academia100v1
+
+> **Estado: COMPLETADO** -- Plantilla calibrada y funcionando con 100% de deteccion en 103+ tests.
 
 ## Objetivo
-Crear la configuración completa para detectar correctamente:
-- **DNI del alumno** (lado izquierdo): 8 dígitos, cada uno con opciones 0-9 (grid vertical)
-- **100 preguntas** (lado derecho): 4 columnas × 25 preguntas, cada una con 5 opciones A-E
+Crear la configuracion completa para detectar correctamente:
+- **DNI del alumno** (lado izquierdo): 8 digitos, cada uno con opciones 0-9 (grid vertical)
+- **100 preguntas** (lado derecho): 4 columnas x 25 preguntas, cada una con 5 opciones A-E
+
+## Funcionalidades implementadas
+- FeatureBasedAlignment con ORB (2000 features) + Lowe ratio test + validacion de homografia
+- Procesamiento a 1200x1000, salida a 2804x2336
+- threshold_params: MIN_GAP=20, MIN_JUMP=25, CONFIDENT_SURPLUS=5, RELATIVE_MIN_GAP=0.15
+- Validacion de calidad de imagen (nitidez, brillo, contraste, resolucion)
+- Feedback de calidad de alineacion en respuesta API
+- Tests: test_academia100v1.py (deteccion de 100 preguntas + DNI con multiples imagenes)
 
 ---
 

@@ -15,16 +15,22 @@ Motor OMR vendorizado desde [OMRChecker](https://github.com/Udayraj123/OMRChecke
 ## Arquitectura actual
 
 ```
-ZipgradeDetectorIA/
+ZIPEXTRACTOR/
 |-- main.py                         # Punto de entrada: levanta uvicorn
 |-- requirements.txt                # Dependencias Python
 |-- .gitignore
 |
 |-- src/                            # Motor OMR vendorizado (NO tocar salvo bugs)
-|   |-- single_image.py             # detect_answers_from_image()
-|   |-- core.py                     # Lectura de burbujas
+|   |-- single_image.py             # detect_answers_from_image() + validacion calidad
+|   |-- core.py                     # Lectura de burbujas y deteccion de gaps
 |   |-- template.py                 # Modelo de plantilla
-|   |-- processors/                 # CropPage, CropOnMarkers, Blur...
+|   |-- validators/                 # Validacion de calidad de imagen
+|   |   |-- quality.py              # Nitidez, brillo, contraste, resolucion
+|   |-- processors/                 # Preprocesadores de imagen
+|   |   |-- FeatureBasedAlignment.py # Alineacion ORB + validacion homografia
+|   |   |-- IlluminationCorrection.py # Correccion de sombras e iluminacion
+|   |   |-- CropOnMarkers.py        # Recorte por marcadores fiduciales
+|   |   |-- CropPage.py             # Recorte de pagina
 |   |-- schemas/                    # Validacion JSON de plantillas
 |   |-- utils/                      # Utilidades del motor
 |
@@ -33,24 +39,27 @@ ZipgradeDetectorIA/
 |   |-- configuracion.py            # RUTA_PLANTILLAS, RUTA_UPLOADS_*, MAX_IMAGEN_BYTES
 |   |-- api/
 |   |   |-- __init__.py
-|   |   |-- app.py                  # FastAPI: 5 endpoints + utilidades internas
-|   |   |-- modelos.py              # Esquemas Pydantic (request/response)
+|   |   |-- app.py                  # FastAPI: 5 endpoints + calidad en respuestas
+|   |   |-- modelos.py              # Esquemas Pydantic (incluye CalidadImagenResponse)
 |   |   |-- imagen_revision.py      # Generacion de imagen verde/rojo para revision
-|   |   |-- middleware.py          # Auth, rate limiting, logging
-|   |-- servicios/                  # (extensible a futuro)
+|   |   |-- middleware.py           # Auth, rate limiting, logging
 |
 |-- plantillas/                     # Modelos de examen (versionados en git)
 |   |-- cartilla30/                 # 30 preguntas, 5 opciones (A-E)
-|   |   |-- template.json           # Coordenadas calibradas de burbujas
-|   |   |-- config.json             # Preprocesadores (vacio para imagenes limpias)
-|   |   |-- planilla30.jpg          # Imagen de referencia para tests
+|   |   |-- template.json
+|   |   |-- config.json
+|   |   |-- planilla30.jpg
 |   |-- cartilla100/                # 100 preguntas, 5 opciones (A-E)
 |   |   |-- template.json
 |   |   |-- config.json
 |   |   |-- planilla100.jpg
-|   |-- academia100/                # 100 preguntas, hoja horizontal tipo APAEC (4x25, A-E)
+|   |-- academia100/                # 100 preguntas horizontal APAEC (reemplazado)
 |   |   |-- template.json
 |   |   |-- config.json
+|   |-- academia100v1/              # 100 preguntas + DNI 8 digitos, landscape, ORB
+|   |   |-- template.json
+|   |   |-- config.json
+|   |   |-- plantilla_academia100v1.png
 |
 |-- uploads/                        # Archivos generados (NO versionado)
 |   |-- debug/                      # Imagenes de revision generadas por /api/revisar
@@ -59,8 +68,10 @@ ZipgradeDetectorIA/
 |-- tools/                          # Herramientas de desarrollo y prueba
 |   |-- probar_deteccion.py         # Envia imagen a la API y muestra resultados
 |   |-- calibrar_plantilla.py       # Verifica coordenadas del template visualmente
+|   |-- medir_academia100v1.py      # Medir coordenadas de burbujas en academia100v1
+|   |-- diagnostico_100v1.py        # Diagnostico de deteccion para academia100v1
 |
-|-- tests/                          # Suite de pruebas pytest
+|-- tests/                          # Suite de pruebas pytest (124 tests)
 |   |-- conftest.py                 # Fixtures compartidos
 |   |-- test_salud.py
 |   |-- test_plantillas.py
@@ -69,9 +80,14 @@ ZipgradeDetectorIA/
 |   |-- test_detectar_blanco.py
 |   |-- test_calificar.py
 |   |-- test_revisar.py
+|   |-- test_auth.py
+|   |-- test_limpieza.py
+|   |-- test_academia100v1.py
+|   |-- test_robustez.py            # Calidad de imagen, iluminacion, imagenes degradadas
 |
 |-- docs/
 |   |-- PLAN.md                     # Este archivo
+|   |-- PLAN_ROBUSTEZ.md            # Plan de robustez para fotos de celular
 |   |-- INTEGRACION.md              # Guia de integracion para desarrolladores
 |
 |-- api_keys.json                  # API keys (NO versionado, ver example)
@@ -91,7 +107,7 @@ ZipgradeDetectorIA/
 
 **Servidor:** `python main.py` (default `0.0.0.0:8100`)
 **Docs interactivos:** `http://localhost:8100/docs`
-**Flags:** `--host`, `--port`, `--reload`
+**Flags:** `--host`, `--port`, `--reload`, `--workers`
 
 ### GET /api/salud
 
@@ -136,7 +152,10 @@ Recibe imagen, devuelve solo las respuestas detectadas (sin calificar).
     {"numero": 1, "detectada": "C"},
     {"numero": 2, "detectada": "A"}
   ],
-  "imagen_verificada": "<base64 PNG con marcas de deteccion>"
+  "dni": null,
+  "imagen_verificada": "<base64 PNG con marcas de deteccion>",
+  "calidad_imagen": {"nitidez": 245.3, "brillo_medio": 178.0, "es_aceptable": true, "...": "..."},
+  "calidad_alineacion": null
 }
 ```
 
@@ -176,7 +195,9 @@ Recibe imagen + clave del cliente. Detecta, compara, califica y devuelve detalle
     "puntaje_posible": 100.0,
     "porcentaje": 35.0
   },
-  "imagen_verificada": "<base64 PNG>"
+  "imagen_verificada": "<base64 PNG>",
+  "calidad_imagen": {"nitidez": 245.3, "brillo_medio": 178.0, "es_aceptable": true, "...": "..."},
+  "calidad_alineacion": null
 }
 ```
 
@@ -227,7 +248,9 @@ Igual que `/api/calificar` pero ademas genera una imagen con circulos de color s
     "porcentaje": 35.0
   },
   "imagen_revision_url": "/uploads/debug/30_20260320_143000.png",
-  "ruta_debug": "debug/30_20260320_143000.png"
+  "ruta_debug": "debug/30_20260320_143000.png",
+  "calidad_imagen": {"nitidez": 245.3, "brillo_medio": 178.0, "es_aceptable": true, "...": "..."},
+  "calidad_alineacion": null
 }
 ```
 
@@ -253,13 +276,14 @@ El directorio `uploads/` esta montado como servidor de archivos estaticos. Permi
 
 **Plantillas planeadas:**
 
-| Nombre       | Preguntas | Opciones | Estado       |
-|------------- |-----------|----------|------------- |
-| cartilla30   | 30        | A-E      | Funcionando  |
-| cartilla100  | 100       | A-E      | Funcionando  |
-| academia100  | 100       | A-E      | Calibrada contra academia100.jpg (11930x7872); reejecutar medir si cambia el escaneo |
-| cartilla20   | 20        | A-E      | Pendiente    |
-| cartilla50   | 50        | A-E      | Pendiente    |
+| Nombre        | Preguntas | Opciones | DNI | Estado       |
+|---------------|-----------|----------|-----|------------- |
+| cartilla30    | 30        | A-E      | No  | Funcionando  |
+| cartilla100   | 100       | A-E      | No  | Funcionando  |
+| academia100   | 100       | A-E      | No  | Reemplazado por academia100v1 |
+| academia100v1 | 100       | A-E      | Si (8 digitos) | Funcionando (FeatureBasedAlignment + validacion calidad) |
+| cartilla20    | 20        | A-E      | No  | Pendiente    |
+| cartilla50    | 50        | A-E      | No  | Pendiente    |
 
 ---
 
@@ -275,6 +299,8 @@ El directorio `uploads/` esta montado como servidor de archivos estaticos. Permi
 | Autenticacion API key  | Hecho    | Header X-API-Key, archivo api_keys.json, middleware en middleware.py |
 | Rate limiting          | Hecho    | Contador en memoria por key/dia, headers X-RateLimit-*     |
 | HTTPS                  | Listo    | nginx en docker/ con bloque SSL preparado (descomentar)    |
+| Calidad de imagen      | Hecho    | Nitidez, brillo, contraste, resolucion validados antes de procesar |
+| Calidad de alineacion  | Hecho    | Determinante H, reproyeccion esquinas, ratio de inliers    |
 
 ---
 
@@ -319,12 +345,13 @@ httpx                     # cliente HTTP async (TestClient de FastAPI)
 - [x] Motor OMR autocontenido vendorizado desde OMRChecker en `src/`
 - [x] Plantilla `cartilla30` calibrada (30 preguntas, 5 opciones A-E, deteccion verificada)
 - [x] Plantilla `cartilla100` calibrada (100 preguntas, 5 opciones A-E, 4 columnas)
-- [x] Entry point `main.py` con uvicorn y flags `--host/--port/--reload`
+- [x] Plantilla `academia100v1` calibrada (100 preguntas + DNI 8 digitos, landscape, FeatureBasedAlignment)
+- [x] Entry point `main.py` con uvicorn y flags `--host/--port/--reload/--workers`
 - [x] `GET /api/salud` -- health check con conteo de plantillas
 - [x] `GET /api/plantillas` -- listado dinamico de modelos disponibles
-- [x] `POST /api/detectar` -- deteccion de respuestas, retorno JSON + imagen base64
-- [x] `POST /api/calificar` -- deteccion + calificacion con clave del cliente
-- [x] `POST /api/revisar` -- calificacion + imagen verde/rojo + historial en uploads/debug/
+- [x] `POST /api/detectar` -- deteccion de respuestas, retorno JSON + imagen base64 + calidad
+- [x] `POST /api/calificar` -- deteccion + calificacion con clave del cliente + calidad
+- [x] `POST /api/revisar` -- calificacion + imagen verde/rojo + calidad + historial en uploads/debug/
 - [x] Imagen verificada codificada en base64 incluida en respuestas
 - [x] Imagen de revision con circulos verde (correcta) / rojo (incorrecta/invalida)
 - [x] Deteccion de multi-marca (2+ letras en una pregunta = invalida, marca "I")
@@ -335,7 +362,7 @@ httpx                     # cliente HTTP async (TestClient de FastAPI)
 - [x] Esquemas Pydantic para todos los request/response
 - [x] Herramienta `probar_deteccion.py` con modo deteccion y modo revision (`--revisar`)
 - [x] Herramienta `calibrar_plantilla.py` para verificacion visual de coordenadas
-- [x] Suite de tests con pytest y httpx (TestClient)
+- [x] Suite de tests con pytest y httpx (TestClient) -- 124 tests
 - [x] Thread pool (run_in_threadpool) para no bloquear el event loop
 - [x] Soporte multi-worker via --workers en main.py
 - [x] Autenticacion con API key (X-API-Key, archivo api_keys.json)
@@ -353,11 +380,23 @@ httpx                     # cliente HTTP async (TestClient de FastAPI)
 - [x] Limites de memoria y CPU en docker-compose
 - [x] Gunicorn max-requests para evitar fugas de memoria
 - [x] Archivos estaticos servidos por nginx (no por la API)
+- [x] Validacion de calidad de imagen (nitidez, brillo, contraste, resolucion) en `src/validators/quality.py`
+- [x] Correccion de iluminacion (shadow removal) en `src/processors/IlluminationCorrection.py`
+- [x] Validacion post-alineacion: determinante de H, reproyeccion de esquinas, ratio de inliers
+- [x] Lowe ratio test y min_matches en FeatureBasedAlignment
+- [x] Feedback de calidad en API: `calidad_imagen` y `calidad_alineacion` en todos los endpoints POST
+- [x] Tests de robustez (20 tests): calidad, iluminacion, pipeline, imagenes degradadas
+- [x] Deteccion de DNI en plantillas academia (8 digitos, grid vertical 0-9)
 
 ### Pendiente
 
 - [ ] Crear plantilla `cartilla20` (20 preguntas, calibrar coordenadas)
 - [ ] Crear plantilla `cartilla50` (50 preguntas, calibrar coordenadas)
+- [ ] Correccion de rotacion (Deskew) para fotos con angulo
+- [ ] Correccion de perspectiva trapezoidal
+- [ ] Score de confianza por pregunta
+- [ ] Threshold adaptativo por zona
+- [ ] Endpoint `/api/validar-imagen` (pre-validacion rapida)
 - [ ] Reemplazar motor `src/` con logica propia mas ligera
 - [ ] CI/CD: ejecutar tests automaticamente en push
 
@@ -371,12 +410,15 @@ httpx                     # cliente HTTP async (TestClient de FastAPI)
 2. `app.py` valida formato/tamano, localiza el workspace de la plantilla
 3. Imagen se guarda en archivo temporal
 4. `src/single_image.detect_answers_from_image()` procesa la imagen:
-   - Carga `template.json` con coordenadas de burbujas
-   - Aplica preprocesadores de `config.json` (si los hay)
-   - Lee la intensidad de cada burbuja y determina la marcada
-   - Genera imagen con marcas de verificacion (CheckedOMRs)
+   a. Carga `template.json` con coordenadas de burbujas
+   b. **Valida calidad de imagen** (nitidez, brillo, contraste, resolucion)
+   c. Si la calidad no es aceptable, retorna error con `calidad_imagen`
+   d. Aplica preprocesadores de `config.json` (IlluminationCorrection, FeatureBasedAlignment, etc.)
+   e. **Extrae calidad de alineacion** (matches, inliers, calidad de homografia)
+   f. Lee la intensidad de cada burbuja y determina la marcada
+   g. Genera imagen con marcas de verificacion (CheckedOMRs)
 5. Se extrae la imagen verificada y se codifica en base64
-6. Se estructura el resultado en Pydantic y se retorna JSON
+6. Se estructura el resultado en Pydantic con `calidad_imagen` y `calidad_alineacion`
 7. Archivos temporales se eliminan
 
 ### Calibracion de plantillas

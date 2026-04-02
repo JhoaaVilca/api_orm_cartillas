@@ -1,19 +1,22 @@
 # ZipgradeDetectorIA
 
-Servicio API REST para deteccion automatica de respuestas en cartillas OMR.
+Servicio API REST para deteccion automatica de respuestas en cartillas OMR (Optical Mark Recognition).
 Recibe imagen, devuelve JSON con respuestas detectadas. Sin dependencia de base de datos.
+
+Incluye validacion de calidad de imagen, correccion de iluminacion y feedback de alineacion
+para fotos tomadas desde celular en entorno web.
 
 ---
 
 ## Requisitos
 
-- Python 3.11+
+- Python 3.12+ (probado con 3.12.5)
 - Windows 10/11 (para la herramienta de seleccion de archivo)
 
 ## Instalacion
 
 ```powershell
-cd D:\PROGRAMAS\Xampp\htdocs\ZipgradeDetectorIA
+cd C:\ruta\a\ZIPEXTRACTOR
 
 # Crear entorno virtual (solo la primera vez)
 python -m venv venv
@@ -102,6 +105,9 @@ Genera una imagen de verificacion visual que superpone la rejilla del template s
 
 # Verificar alineacion de cartilla100
 .\venv\Scripts\python.exe tools\calibrar_plantilla.py plantillas\cartilla100
+
+# Verificar alineacion de academia100v1
+.\venv\Scripts\python.exe tools\calibrar_plantilla.py plantillas\academia100v1
 ```
 
 Genera `calibracion_visual.png` dentro de la carpeta de la plantilla.
@@ -111,7 +117,7 @@ Genera `calibracion_visual.png` dentro de la carpeta de la plantilla.
 ### Ejecutar tests
 
 ```powershell
-# Suite completa
+# Suite completa (124 tests)
 .\venv\Scripts\python.exe -m pytest tests/ -v
 
 # Solo tests de un archivo
@@ -124,6 +130,8 @@ Genera `calibracion_visual.png` dentro de la carpeta de la plantilla.
 .\venv\Scripts\python.exe -m pytest tests\test_auth.py -v
 .\venv\Scripts\python.exe -m pytest tests\test_limpieza.py -v
 .\venv\Scripts\python.exe -m pytest tests\test_salud.py -v
+.\venv\Scripts\python.exe -m pytest tests\test_academia100v1.py -v
+.\venv\Scripts\python.exe -m pytest tests\test_robustez.py -v
 
 # Un test especifico
 .\venv\Scripts\python.exe -m pytest tests\test_detectar.py::TestDetectarExito::test_deteccion_ok -v
@@ -132,7 +140,7 @@ Genera `calibracion_visual.png` dentro de la carpeta de la plantilla.
 | Archivo                   | Que prueba                                              |
 |---------------------------|---------------------------------------------------------|
 | test_salud.py             | Health check de la API                                  |
-| test_plantillas.py        | Listado de plantillas (cartilla30 y cartilla100)        |
+| test_plantillas.py        | Listado de plantillas disponibles                       |
 | test_detectar.py          | Deteccion OMR con cartilla30                            |
 | test_detectar_100.py      | Deteccion OMR con cartilla100                           |
 | test_detectar_blanco.py   | Plantillas en blanco no producen falsos positivos       |
@@ -140,6 +148,8 @@ Genera `calibracion_visual.png` dentro de la carpeta de la plantilla.
 | test_revisar.py           | Revision con imagen verde/rojo generada                 |
 | test_auth.py              | Autenticacion API key y rate limiting                   |
 | test_limpieza.py          | Limpieza automatica de archivos debug antiguos          |
+| test_academia100v1.py     | Deteccion OMR con academia100v1 (100 preguntas + DNI)   |
+| test_robustez.py          | Validacion de calidad, iluminacion e imagenes degradadas|
 
 ---
 
@@ -149,10 +159,13 @@ Genera `calibracion_visual.png` dentro de la carpeta de la plantilla.
 |--------|------------------|----------------------------------------------------------|
 | GET    | /api/salud       | Health check del servicio                                |
 | GET    | /api/plantillas  | Lista modelos de examen disponibles                      |
-| POST   | /api/detectar    | Envia imagen, recibe respuestas detectadas               |
-| POST   | /api/calificar   | Envia imagen + clave, recibe calificacion JSON           |
-| POST   | /api/revisar     | Calificacion + imagen verde/rojo guardada en uploads/    |
+| POST   | /api/detectar    | Envia imagen, recibe respuestas detectadas + calidad     |
+| POST   | /api/calificar   | Envia imagen + clave, recibe calificacion JSON + calidad |
+| POST   | /api/revisar     | Calificacion + imagen verde/rojo + calidad               |
 | GET    | /uploads/...     | Archivos estaticos (imagenes de revision y herramientas) |
+
+Todos los endpoints POST devuelven informacion de calidad de imagen (`calidad_imagen`) y
+calidad de alineacion (`calidad_alineacion`) cuando estan disponibles.
 
 Ver documentacion completa con ejemplos en `http://localhost:8100/docs`.
 
@@ -162,18 +175,19 @@ Para integrar esta API en tu sistema (PHP, JavaScript, Python, etc.), consultar 
 
 ## Plantillas disponibles
 
-| Modelo      | Preguntas | Columnas | Imagen referencia         |
-|-------------|-----------|----------|---------------------------|
-| cartilla30  | 30        | 2        | plantillas/cartilla30/    |
-| cartilla100 | 100       | 4        | plantillas/cartilla100/   |
-| academia100 | 100     | 4        | plantillas/academia100/ (APAEC; template acorde a academia100.jpg) |
+| Modelo        | Preguntas | Columnas | DNI | Imagen referencia              |
+|---------------|-----------|----------|-----|--------------------------------|
+| cartilla30    | 30        | 2        | No  | plantillas/cartilla30/         |
+| cartilla100   | 100       | 4        | No  | plantillas/cartilla100/        |
+| academia100   | 100       | 4        | No  | plantillas/academia100/        |
+| academia100v1 | 100       | 4        | Si  | plantillas/academia100v1/ (APAEC, landscape, FeatureBasedAlignment + DNI 8 digitos) |
 
 ---
 
 ## Estructura del proyecto
 
 ```
-ZipgradeDetectorIA/
+ZIPEXTRACTOR/
 |-- main.py                     # Punto de entrada (--workers, --reload)
 |-- requirements.txt            # Dependencias Python
 |-- api_keys.example.json       # Plantilla de API keys
@@ -189,25 +203,43 @@ ZipgradeDetectorIA/
 |-- plantillas/                 # Modelos de examen calibrados
 |   |-- cartilla30/             # 30 preguntas (2 columnas x 15 filas)
 |   |-- cartilla100/            # 100 preguntas (4 columnas x 25 filas)
+|   |-- academia100/            # 100 preguntas horizontal APAEC
+|   |-- academia100v1/          # 100 preguntas + DNI (landscape, FeatureBasedAlignment)
 |
-|-- uploads/                    # Archivos generados (NO versionado)
-|   |-- debug/                  # Imagenes de revision (limpieza auto 14 dias)
-|   |-- tools/                  # Salida de herramientas de prueba
+|-- src/                        # Motor OMR (vendorizado desde OMRChecker)
+|   |-- single_image.py         # detect_answers_from_image() + validacion de calidad
+|   |-- core.py                 # Lectura de burbujas y deteccion de gaps
+|   |-- template.py             # Modelo de plantilla
+|   |-- validators/             # Validacion de calidad de imagen
+|   |   |-- quality.py          # Nitidez, brillo, contraste, resolucion
+|   |-- processors/             # Preprocesadores de imagen
+|   |   |-- FeatureBasedAlignment.py  # Alineacion ORB + validacion de homografia
+|   |   |-- IlluminationCorrection.py # Correccion de sombras e iluminacion
+|   |   |-- CropOnMarkers.py    # Recorte por marcadores fiduciales
+|   |   |-- CropPage.py         # Recorte de pagina
+|   |-- schemas/                # Validacion JSON de plantillas
+|   |-- utils/                  # Utilidades del motor
 |
 |-- zipdetector/                # Logica propia del servicio
 |   |-- configuracion.py        # Rutas, limites, retencion
 |   |-- api/
 |       |-- app.py              # FastAPI: endpoints + lifespan
-|       |-- modelos.py          # Esquemas Pydantic
+|       |-- modelos.py          # Esquemas Pydantic (incluye CalidadImagenResponse)
 |       |-- imagen_revision.py  # Imagen verde/rojo + limpieza
 |       |-- middleware.py        # Auth, rate limiting, logging
 |
-|-- src/                        # Motor OMR (basado en OMRChecker)
-|-- tests/                      # Suite de pruebas (68 tests)
-|-- tools/                      # Herramientas de desarrollo
+|-- tests/                      # Suite de pruebas (124 tests)
+|-- tools/                      # Herramientas de desarrollo y diagnostico
 |-- docs/
 |   |-- PLAN.md                 # Plan de desarrollo interno
+|   |-- PLAN_ROBUSTEZ.md        # Plan de robustez para fotos de celular
 |   |-- INTEGRACION.md          # Guia de integracion para desarrolladores
+|
+|-- uploads/                    # Archivos generados (NO versionado)
+|   |-- debug/                  # Imagenes de revision (limpieza auto 14 dias)
+|   |-- tools/                  # Salida de herramientas de prueba
+|
+|-- logs/                       # Logs de la API (api.log)
 ```
 
 ---

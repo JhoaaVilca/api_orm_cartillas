@@ -17,6 +17,8 @@ Guia para desarrolladores que deseen integrar el servicio de deteccion y calific
 | Tamano maximo de imagen | 25 MB |
 | Formatos de imagen | PNG, JPG, JPEG |
 | Estado del servicio | Stateless -- no almacena datos entre requests |
+| Calidad de imagen | Todos los endpoints POST retornan `calidad_imagen` y `calidad_alineacion` |
+| Modelos disponibles | cartilla30, cartilla100, academia100, academia100v1 |
 
 ---
 
@@ -193,7 +195,24 @@ if data["ok"]:
     {"numero": 2, "detectada": "A", "correcta": null, "puntos": null, "marca": null},
     {"numero": 3, "detectada": "",  "correcta": null, "puntos": null, "marca": null}
   ],
-  "imagen_verificada": "iVBORw0KGgo..."
+  "dni": null,
+  "imagen_verificada": "iVBORw0KGgo...",
+  "calidad_imagen": {
+    "nitidez": 245.3,
+    "brillo_medio": 178.0,
+    "contraste": 67.2,
+    "resolucion_min": 1200,
+    "ancho": 2804,
+    "alto": 2336,
+    "es_aceptable": true,
+    "advertencias": [],
+    "error_bloqueante": null
+  },
+  "calidad_alineacion": {
+    "total_matches": 156,
+    "inliers": 98,
+    "calidad": "BUENA"
+  }
 }
 ```
 
@@ -202,7 +221,13 @@ if data["ok"]:
 | `ok` | `true` si la deteccion fue exitosa |
 | `respuestas[].numero` | Numero de pregunta (1-based) |
 | `respuestas[].detectada` | Letra detectada ("A"-"E"), vacia si no se marco, o multiples letras si hay multi-marca |
+| `dni` | DNI detectado (solo en plantillas academia con grid de digitos, null si no aplica) |
 | `imagen_verificada` | Imagen base64 (PNG/JPG) con marcas del motor OMR superpuestas |
+| `calidad_imagen` | Metricas de calidad: nitidez, brillo, contraste, resolucion, advertencias |
+| `calidad_imagen.es_aceptable` | `false` si la imagen fue rechazada por calidad insuficiente |
+| `calidad_imagen.advertencias` | Lista de advertencias (imagen oscura, baja resolucion, etc.) |
+| `calidad_imagen.error_bloqueante` | Mensaje de error si la imagen fue rechazada |
+| `calidad_alineacion` | Calidad de la alineacion ORB (null si la plantilla no usa FeatureBasedAlignment) |
 
 ---
 
@@ -284,7 +309,19 @@ if (data.ok) {
     "puntaje_posible": 120.0,
     "porcentaje": 29.17
   },
-  "imagen_verificada": "iVBORw0KGgo..."
+  "imagen_verificada": "iVBORw0KGgo...",
+  "calidad_imagen": {
+    "nitidez": 245.3,
+    "brillo_medio": 178.0,
+    "contraste": 67.2,
+    "resolucion_min": 1200,
+    "ancho": 2804,
+    "alto": 2336,
+    "es_aceptable": true,
+    "advertencias": [],
+    "error_bloqueante": null
+  },
+  "calidad_alineacion": null
 }
 ```
 
@@ -330,7 +367,19 @@ curl -X POST http://localhost:8100/api/revisar \
   "respuestas": [...],
   "resumen": {...},
   "imagen_revision_url": "/uploads/debug/30_20260325_143000.png",
-  "ruta_debug": "debug/30_20260325_143000.png"
+  "ruta_debug": "debug/30_20260325_143000.png",
+  "calidad_imagen": {
+    "nitidez": 245.3,
+    "brillo_medio": 178.0,
+    "contraste": 67.2,
+    "resolucion_min": 1200,
+    "ancho": 2804,
+    "alto": 2336,
+    "es_aceptable": true,
+    "advertencias": [],
+    "error_bloqueante": null
+  },
+  "calidad_alineacion": null
 }
 ```
 
@@ -338,6 +387,8 @@ curl -X POST http://localhost:8100/api/revisar \
 |-------|-------------|
 | `imagen_revision_url` | URL relativa de la imagen generada. Acceder con `GET http://localhost:8100{url}` |
 | `ruta_debug` | Ruta del archivo dentro de `uploads/`. Util para referencia interna |
+| `calidad_imagen` | Metricas de calidad (ver `/api/detectar` para detalle de campos) |
+| `calidad_alineacion` | Calidad de alineacion ORB (null si no aplica) |
 
 La imagen se puede descargar o mostrar directamente desde el navegador o frontend:
 
@@ -365,6 +416,27 @@ Cuando la deteccion falla internamente (imagen ilegible, motor OMR error), el HT
   "ok": false,
   "error": "Error interno: No se pudieron detectar las burbujas",
   "modelo": "cartilla30"
+}
+```
+
+Cuando la imagen es rechazada por calidad insuficiente, el HTTP es 200, `ok` es `false` y se incluye `calidad_imagen`:
+
+```json
+{
+  "ok": false,
+  "error": "La imagen está extremadamente oscura. Tome la foto con mejor iluminación.",
+  "modelo": "cartilla30",
+  "calidad_imagen": {
+    "nitidez": 12.5,
+    "brillo_medio": 15.0,
+    "contraste": 8.0,
+    "resolucion_min": 800,
+    "ancho": 1200,
+    "alto": 800,
+    "es_aceptable": false,
+    "advertencias": ["Imagen muy oscura (brillo=15). Busque mejor iluminación."],
+    "error_bloqueante": "La imagen está extremadamente oscura. Tome la foto con mejor iluminación."
+  }
 }
 ```
 
