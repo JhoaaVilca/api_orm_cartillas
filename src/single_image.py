@@ -231,11 +231,19 @@ def detect_answers_from_image(
             index=False,
         )
 
+    # Codificar imagen alineada para uso en imagen de revisión
+    aligned_png = None
+    if in_omr is not None:
+        _ok, _buf = cv2.imencode(".png", in_omr)
+        if _ok:
+            aligned_png = _buf.tobytes()
+
     return {
         "ok": True,
         "workspace": workspace,
         "answers": omr_response,
         "_debug_positions": debug_positions,
+        "_aligned_image": aligned_png,
         "score": score,
         "multi_marked": multi_marked,
         "error": None,

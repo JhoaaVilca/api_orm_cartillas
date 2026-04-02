@@ -504,6 +504,7 @@ async def revisar(
             [r.model_dump() for r in respuestas],
             dni=dni,
             debug_positions=resultado.get("_debug_positions"),
+            aligned_image=resultado.get("_aligned_image"),
         )
         if png_bytes:
             ruta_debug = guardar_imagen_debug(png_bytes, modelo)

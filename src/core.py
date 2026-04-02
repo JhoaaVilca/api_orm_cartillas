@@ -317,13 +317,15 @@ class ImageInstanceOps:
                                 dominant_idx = first_i
                             else:
                                 # Gap relativo: útil para fotos de celular con bajo contraste
+                                # Solo aplicar si el rango total es significativo (>= MIN_GAP)
+                                # para evitar falsos positivos con ruido en filas sin marcar
                                 intensity_range = sorted_intensities[-1][1] - first_val
                                 rel_min_gap = config.threshold_params.get(
                                     "RELATIVE_MIN_GAP", 0
                                 )
                                 if (
                                     rel_min_gap > 0
-                                    and intensity_range > 0
+                                    and intensity_range >= config.threshold_params.MIN_GAP
                                     and abs_gap / intensity_range >= rel_min_gap
                                 ):
                                     dominant_idx = first_i
@@ -404,7 +406,7 @@ class ImageInstanceOps:
                             intensity_range = sorted_by_intensity[-1][1] - sorted_by_intensity[0][1]
                             rel_min_gap = config.threshold_params.get("RELATIVE_MIN_GAP", 0)
                             gap_ok = best_gap >= config.threshold_params.MIN_GAP
-                            if not gap_ok and rel_min_gap > 0 and intensity_range > 0:
+                            if not gap_ok and rel_min_gap > 0 and intensity_range >= config.threshold_params.MIN_GAP:
                                 gap_ok = best_gap / intensity_range >= rel_min_gap
                             if gap_ok:
                                 detected_bubbles = [(sorted_by_intensity[0][0], sorted_by_intensity[0][1])]
@@ -428,7 +430,7 @@ class ImageInstanceOps:
                         intensity_range = others[-1][1] - others[0][1] if len(others) > 1 else 0
                         rel_min_gap = config.threshold_params.get("RELATIVE_MIN_GAP", 0)
                         gap_ok = abs_gap >= config.threshold_params.MIN_GAP
-                        if not gap_ok and rel_min_gap > 0 and intensity_range > 0:
+                        if not gap_ok and rel_min_gap > 0 and intensity_range >= config.threshold_params.MIN_GAP:
                             gap_ok = abs_gap / intensity_range >= rel_min_gap
                         if gap_ok:
                             detected_bubbles = [others[0]]

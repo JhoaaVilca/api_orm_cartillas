@@ -106,16 +106,23 @@ def generar_imagen_revision(
     respuestas: list[dict],
     dni: str | None = None,
     debug_positions: dict[str, dict[str, Any]] | None = None,
+    aligned_image: bytes | None = None,
 ) -> bytes | None:
-    """Genera PNG con circulos verde (correcta) / rojo (incorrecta/invalida), DNI azul y puntos debug.    Además marca los puntos de detección reales (debug) para verificar alineación.
+    """Genera PNG con circulos verde (correcta) / rojo (incorrecta/invalida), DNI azul y puntos debug.
+    Además marca los puntos de detección reales (debug) para verificar alineación.
     Cada dict en respuestas debe tener: numero, detectada, marca.
     marca: "C" = correcta (verde), "X" = incorrecta (rojo), "I" = invalida (rojo).
+
+    Si se proporciona aligned_image (PNG de la imagen alineada), se usa en lugar de
+    la imagen original para que las marcas coincidan con las coordenadas del template.
     """
     mapa, page_dims = _construir_mapa_burbujas(modelo)
     if not mapa:
         return None
 
-    arr = np.frombuffer(contenido_imagen, dtype=np.uint8)
+    # Preferir la imagen alineada si está disponible
+    src_bytes = aligned_image if aligned_image else contenido_imagen
+    arr = np.frombuffer(src_bytes, dtype=np.uint8)
     img = cv2.imdecode(arr, cv2.IMREAD_COLOR)
     if img is None:
         return None
