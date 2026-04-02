@@ -20,6 +20,7 @@ from src.evaluation import EvaluationConfig, evaluate_concatenated_response
 from src.template import Template
 from src.utils.file import Paths, setup_dirs_for_paths, setup_outputs_for_template
 from src.utils.parsing import get_concatenated_response, open_config_with_defaults
+from src.validators.quality import evaluar_calidad
 
 
 def _clone_config_defaults() -> DotMap:
@@ -158,11 +159,34 @@ def detect_answers_from_image(
             "output_columns_order": list(template.output_columns),
         }
 
+    # ── Validación de calidad de imagen ──
+    calidad = evaluar_calidad(in_omr)
+    if not calidad.es_aceptable:
+        return {
+            "ok": False,
+            "workspace": workspace,
+            "answers": None,
+            "score": None,
+            "multi_marked": None,
+            "error": calidad.error_bloqueante,
+            "calidad_imagen": calidad.to_dict(),
+            "had_evaluation": False,
+            "output_dir": out_dir,
+            "output_columns_order": list(template.output_columns),
+        }
+
     template.image_instance_ops.reset_all_save_img()
     template.image_instance_ops.append_save_img(1, in_omr)
     in_omr = template.image_instance_ops.apply_preprocessors(
         str(image_path), in_omr, template
     )
+
+    # ── Extraer calidad de alineación si hubo FeatureBasedAlignment ──
+    alignment_quality = None
+    for pre_processor in template.pre_processors:
+        if hasattr(pre_processor, 'alignment_quality') and pre_processor.alignment_quality is not None:
+            alignment_quality = pre_processor.alignment_quality
+            break
 
     if in_omr is None:
         return {
@@ -244,6 +268,8 @@ def detect_answers_from_image(
         "answers": omr_response,
         "_debug_positions": debug_positions,
         "_aligned_image": aligned_png,
+        "calidad_imagen": calidad.to_dict(),
+        "calidad_alineacion": alignment_quality,
         "score": score,
         "multi_marked": multi_marked,
         "error": None,

@@ -14,6 +14,19 @@ class RespuestaPregunta(BaseModel):
     marca: str | None = Field(default=None, description="C=correcto, X=incorrecto, I=invalida (multi-marca)")
 
 
+class CalidadImagenResponse(BaseModel):
+    """Información de calidad de la imagen procesada."""
+    nitidez: float = 0.0
+    brillo_medio: float = 0.0
+    contraste: float = 0.0
+    resolucion_min: int = 0
+    ancho: int = 0
+    alto: int = 0
+    es_aceptable: bool = True
+    advertencias: list[str] = Field(default_factory=list)
+    error_bloqueante: str | None = None
+
+
 class ResumenCalificacion(BaseModel):
     correctas: int = 0
     incorrectas: int = 0
@@ -38,6 +51,14 @@ class DeteccionResponse(BaseModel):
         default=None,
         description="Imagen con marcas de verificacion, codificada en base64 (PNG)",
     )
+    calidad_imagen: CalidadImagenResponse | None = Field(
+        default=None,
+        description="Métricas de calidad de la imagen (nitidez, brillo, contraste)",
+    )
+    calidad_alineacion: dict[str, Any] | None = Field(
+        default=None,
+        description="Calidad de la alineación ORB (matches, inliers, calidad)",
+    )
     debug_positions: dict[str, dict[str, Any]] | None = Field(
         default=None,
         description="Coordenadas y burbujas seleccionadas por pregunta para depuracion",
@@ -58,6 +79,14 @@ class CalificacionResponse(BaseModel):
     imagen_verificada: str | None = Field(
         default=None,
         description="Imagen con marcas de verificacion, codificada en base64 (PNG)",
+    )
+    calidad_imagen: CalidadImagenResponse | None = Field(
+        default=None,
+        description="Métricas de calidad de la imagen (nitidez, brillo, contraste)",
+    )
+    calidad_alineacion: dict[str, Any] | None = Field(
+        default=None,
+        description="Calidad de la alineación ORB (matches, inliers, calidad)",
     )
     debug_positions: dict[str, dict[str, Any]] | None = Field(
         default=None,
@@ -93,6 +122,14 @@ class RevisionResponse(BaseModel):
     ruta_debug: str | None = Field(
         default=None,
         description="Ruta del archivo guardado en uploads/debug/",
+    )
+    calidad_imagen: CalidadImagenResponse | None = Field(
+        default=None,
+        description="Métricas de calidad de la imagen (nitidez, brillo, contraste)",
+    )
+    calidad_alineacion: dict[str, Any] | None = Field(
+        default=None,
+        description="Calidad de la alineación ORB (matches, inliers, calidad)",
     )
     debug_positions: dict[str, dict[str, Any]] | None = Field(
         default=None,

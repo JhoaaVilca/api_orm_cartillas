@@ -28,6 +28,7 @@ from zipdetector.api.middleware import (
 )
 from zipdetector.api.modelos import (
     CalificacionResponse,
+    CalidadImagenResponse,
     DeteccionResponse,
     PlantillaInfo,
     PlantillasResponse,
@@ -46,6 +47,16 @@ from zipdetector.configuracion import (
 )
 
 logger = logging.getLogger("zipdetector")
+
+
+def _extraer_calidad(resultado: dict) -> tuple[CalidadImagenResponse | None, dict | None]:
+    """Extrae calidad_imagen y calidad_alineacion del resultado de detección."""
+    calidad_img = None
+    ci = resultado.get("calidad_imagen")
+    if ci and isinstance(ci, dict):
+        calidad_img = CalidadImagenResponse(**ci)
+    calidad_alin = resultado.get("calidad_alineacion")
+    return calidad_img, calidad_alin
 
 
 async def _tarea_limpieza_periodica() -> None:
@@ -325,10 +336,18 @@ async def detectar(
         return DeteccionResponse(ok=False, error=f"Error interno: {e}", modelo=modelo)
 
     if not resultado.get("ok"):
-        return DeteccionResponse(ok=False, error=resultado.get("error", "Error en deteccion"), modelo=modelo)
+        calidad_img, calidad_alin = _extraer_calidad(resultado)
+        return DeteccionResponse(
+            ok=False,
+            error=resultado.get("error", "Error en deteccion"),
+            modelo=modelo,
+            calidad_imagen=calidad_img,
+            calidad_alineacion=calidad_alin,
+        )
 
     respuestas = _extraer_respuestas(resultado)
     dni = _extraer_dni(resultado)
+    calidad_img, calidad_alin = _extraer_calidad(resultado)
     return DeteccionResponse(
         ok=True,
         modelo=modelo,
@@ -336,6 +355,8 @@ async def detectar(
         respuestas=respuestas,
         dni=dni,
         imagen_verificada=resultado.get("_imagen_verificada_b64") if incluir_imagen else None,
+        calidad_imagen=calidad_img,
+        calidad_alineacion=calidad_alin,
         debug_positions=resultado.get("_debug_positions"),
     )
 
@@ -441,13 +462,21 @@ async def calificar(
         return CalificacionResponse(ok=False, error=f"Error interno: {e}", modelo=modelo)
 
     if not resultado.get("ok"):
-        return CalificacionResponse(ok=False, error=resultado.get("error", "Error en deteccion"), modelo=modelo)
+        calidad_img, calidad_alin = _extraer_calidad(resultado)
+        return CalificacionResponse(
+            ok=False,
+            error=resultado.get("error", "Error en deteccion"),
+            modelo=modelo,
+            calidad_imagen=calidad_img,
+            calidad_alineacion=calidad_alin,
+        )
 
     respuestas, resumen = _calificar_respuestas(resultado, clave_num, puntos_correcto, puntos_incorrecto)
     resumen.puntaje_posible = puntaje_posible
     resumen.porcentaje = round(resumen.puntaje / puntaje_posible * 100, 2) if puntaje_posible > 0 else 0.0
 
     dni = _extraer_dni(resultado)
+    calidad_img, calidad_alin = _extraer_calidad(resultado)
     return CalificacionResponse(
         ok=True,
         modelo=modelo,
@@ -456,6 +485,8 @@ async def calificar(
         dni=dni,
         resumen=resumen,
         imagen_verificada=resultado.get("_imagen_verificada_b64") if incluir_imagen else None,
+        calidad_imagen=calidad_img,
+        calidad_alineacion=calidad_alin,
         debug_positions=resultado.get("_debug_positions"),
     )
 
@@ -487,13 +518,21 @@ async def revisar(
         return RevisionResponse(ok=False, error=f"Error interno: {e}", modelo=modelo)
 
     if not resultado.get("ok"):
-        return RevisionResponse(ok=False, error=resultado.get("error", "Error en deteccion"), modelo=modelo)
+        calidad_img, calidad_alin = _extraer_calidad(resultado)
+        return RevisionResponse(
+            ok=False,
+            error=resultado.get("error", "Error en deteccion"),
+            modelo=modelo,
+            calidad_imagen=calidad_img,
+            calidad_alineacion=calidad_alin,
+        )
 
     respuestas, resumen = _calificar_respuestas(resultado, clave_num, puntos_correcto, puntos_incorrecto)
     resumen.puntaje_posible = puntaje_posible
     resumen.porcentaje = round(resumen.puntaje / puntaje_posible * 100, 2) if puntaje_posible > 0 else 0.0
 
     dni = _extraer_dni(resultado)
+    calidad_img, calidad_alin = _extraer_calidad(resultado)
 
     imagen_url = None
     ruta_debug = None
@@ -521,5 +560,7 @@ async def revisar(
         resumen=resumen,
         imagen_revision_url=imagen_url,
         ruta_debug=ruta_debug,
+        calidad_imagen=calidad_img,
+        calidad_alineacion=calidad_alin,
         debug_positions=resultado.get("_debug_positions"),
     )

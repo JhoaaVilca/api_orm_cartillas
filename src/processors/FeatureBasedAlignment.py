@@ -5,6 +5,7 @@ Credits: https://www.learnopencv.com/image-alignment-feature-based-using-opencv-
 import cv2
 import numpy as np
 
+from src.logger import logger
 from src.processors.interfaces.ImagePreprocessor import ImagePreprocessor
 from src.utils.image import ImageUtils
 from src.utils.interaction import InteractionUtils
@@ -45,7 +46,11 @@ class FeatureBasedAlignment(ImagePreprocessor):
         # get options with defaults
         self.max_features = int(options.get("maxFeatures", DEFAULT_MAX_FEATURES))
         self.good_match_percent = options.get("goodMatchPercent", DEFAULT_GOOD_MATCH_PERCENT)
+        self.lowe_ratio = float(options.get("loweRatio", 0.0))  # 0 = disabled
+        self.min_matches = int(options.get("minMatches", 10))
         self.transform_2_d = options.get("2d", False)
+        # Alignment quality metadata (populated after apply_filter)
+        self.alignment_quality = None
         # Extract keypoints and description of source image
         self.orb = cv2.ORB_create(self.max_features)
         self.to_keypoints, self.to_descriptors = self.orb.detectAndCompute(
@@ -69,22 +74,38 @@ class FeatureBasedAlignment(ImagePreprocessor):
         # Detect ORB features and compute descriptors.
         from_keypoints, from_descriptors = self.orb.detectAndCompute(image, None)
 
+        if from_descriptors is None or len(from_descriptors) < self.min_matches:
+            logger.warning(
+                "FeatureBasedAlignment: solo %d features detectados (min=%d)",
+                0 if from_descriptors is None else len(from_descriptors),
+                self.min_matches,
+            )
+            self.alignment_quality = {
+                "matches": 0, "inliers": 0, "calidad": "FALLIDA",
+                "error": "Insuficientes features en la imagen",
+            }
+            return image
+
         # Match features.
         matcher = cv2.DescriptorMatcher_create(
             cv2.DESCRIPTOR_MATCHER_BRUTEFORCE_HAMMING
         )
 
-        # create BFMatcher object (alternate matcher)
-        # matcher = cv2.BFMatcher(cv2.NORM_HAMMING, crossCheck=True)
-
-        matches = np.array(matcher.match(from_descriptors, self.to_descriptors, None))
-
-        # Sort matches by score
-        matches = sorted(matches, key=lambda x: x.distance, reverse=False)
-
-        # Remove not so good matches
-        num_good_matches = int(len(matches) * self.good_match_percent)
-        matches = matches[:num_good_matches]
+        # Use Lowe ratio test if configured, otherwise classic match
+        if self.lowe_ratio > 0:
+            knn_matches = matcher.knnMatch(from_descriptors, self.to_descriptors, k=2)
+            matches = []
+            for pair in knn_matches:
+                if len(pair) == 2:
+                    m, n = pair
+                    if m.distance < self.lowe_ratio * n.distance:
+                        matches.append(m)
+            matches = sorted(matches, key=lambda x: x.distance)
+        else:
+            matches = list(matcher.match(from_descriptors, self.to_descriptors, None))
+            matches = sorted(matches, key=lambda x: x.distance, reverse=False)
+            num_good_matches = int(len(matches) * self.good_match_percent)
+            matches = matches[:num_good_matches]
 
         # Draw top matches
         if config.outputs.show_image_level > 2:
@@ -92,6 +113,17 @@ class FeatureBasedAlignment(ImagePreprocessor):
                 image, from_keypoints, self.ref_img, self.to_keypoints, matches, None
             )
             InteractionUtils.show("Aligning", im_matches, resize=True, config=config)
+
+        if len(matches) < self.min_matches:
+            logger.warning(
+                "FeatureBasedAlignment: solo %d matches buenos (min=%d)",
+                len(matches), self.min_matches,
+            )
+            self.alignment_quality = {
+                "matches": len(matches), "inliers": 0, "calidad": "FALLIDA",
+                "error": f"Solo {len(matches)} matches (mínimo {self.min_matches})",
+            }
+            return image
 
         # Extract location of good matches
         points1 = np.zeros((len(matches), 2), dtype=np.float32)
@@ -105,6 +137,10 @@ class FeatureBasedAlignment(ImagePreprocessor):
         height, width = self.ref_img.shape
         if self.transform_2_d:
             m, _inliers = cv2.estimateAffine2D(points1, points2)
+            self.alignment_quality = {
+                "matches": len(matches), "inliers": int(np.sum(_inliers)) if _inliers is not None else len(matches),
+                "calidad": "BUENA",
+            }
             if self.hi_res_output:
                 return self._apply_hires_affine(m, _file_path)
             return cv2.warpAffine(image, m, (width, height))
@@ -112,9 +148,57 @@ class FeatureBasedAlignment(ImagePreprocessor):
         # Use homography
         h, _mask = cv2.findHomography(points1, points2, cv2.RANSAC)
 
+        # Validate homography quality
+        quality = self._validate_homography(h, _mask, width, height, len(matches))
+        self.alignment_quality = quality
+        if quality["calidad"] == "FALLIDA":
+            logger.warning("FeatureBasedAlignment: homography inválida: %s", quality.get("error"))
+            return image
+
         if self.hi_res_output:
             return self._apply_hires_homography(h, _file_path)
         return cv2.warpPerspective(image, h, (width, height))
+
+    @staticmethod
+    def _validate_homography(h, mask, width, height, total_matches):
+        """Validate homography matrix quality."""
+        if h is None:
+            return {"matches": total_matches, "inliers": 0, "calidad": "FALLIDA",
+                    "error": "findHomography retornó None"}
+
+        inliers = int(np.sum(mask)) if mask is not None else 0
+        inlier_ratio = inliers / total_matches if total_matches > 0 else 0
+
+        # Check determinant (should be close to 1 for a reasonable transform)
+        det = np.linalg.det(h)
+        if abs(det) < 0.05 or abs(det) > 20:
+            return {"matches": total_matches, "inliers": inliers, "calidad": "FALLIDA",
+                    "determinante": float(det),
+                    "error": f"Determinante de H anómalo: {det:.4f}"}
+
+        # Check corner reprojection — transformed corners should form a valid quad
+        corners = np.float32([[0, 0], [width, 0], [width, height], [0, height]]).reshape(-1, 1, 2)
+        warped = cv2.perspectiveTransform(corners, h).reshape(-1, 2)
+
+        # Check that warped corners are all within reasonable bounds
+        for pt in warped:
+            if pt[0] < -width * 0.5 or pt[0] > width * 1.5:
+                return {"matches": total_matches, "inliers": inliers, "calidad": "FALLIDA",
+                        "error": "Esquinas reproyectadas fuera de rango"}
+            if pt[1] < -height * 0.5 or pt[1] > height * 1.5:
+                return {"matches": total_matches, "inliers": inliers, "calidad": "FALLIDA",
+                        "error": "Esquinas reproyectadas fuera de rango"}
+
+        # Determine quality level
+        calidad = "BUENA" if inlier_ratio > 0.4 else "REGULAR" if inlier_ratio > 0.2 else "BAJA"
+
+        return {
+            "matches": total_matches,
+            "inliers": inliers,
+            "inlier_ratio": round(inlier_ratio, 3),
+            "determinante": round(float(det), 4),
+            "calidad": calidad,
+        }
 
     def _scale_homography(self, h):
         """Scale a homography from processing resolution to output resolution."""
