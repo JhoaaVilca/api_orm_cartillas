@@ -1,0 +1,82 @@
+{
+  "pageDimensions": [
+    2804,
+    2336
+  ],
+  "bubbleDimensions": [
+    30,
+    30
+  ],
+  "outputColumns": [
+    "q1..100",
+    "d0..7"
+  ],
+  "preProcessors": [],
+  "fieldBlocks": {
+    "MCQ_Col1_Q1_25": {
+      "fieldType": "QTYPE_MCQ5",
+      "fieldLabels": [
+        "q1..25"
+      ],
+      "origin": [
+        1174,
+        858
+      ],
+      "bubblesGap": 61,
+      "labelsGap": 52
+    },
+    "MCQ_Col2_Q26_50": {
+      "fieldType": "QTYPE_MCQ5",
+      "fieldLabels": [
+        "q26..50"
+      ],
+      "origin": [
+        1548,
+        858
+      ],
+      "bubblesGap": 61,
+      "labelsGap": 52
+    },
+    "MCQ_Col3_Q51_75": {
+      "fieldType": "QTYPE_MCQ5",
+      "fieldLabels": [
+        "q51..75"
+      ],
+      "origin": [
+        1925,
+        858
+      ],
+      "bubblesGap": 61,
+      "labelsGap": 52
+    },
+    "MCQ_Col4_Q76_100": {
+      "fieldType": "QTYPE_MCQ5",
+      "fieldLabels": [
+        "q76..100"
+      ],
+      "origin": [
+        2309,
+        858
+      ],
+      "bubblesGap": 61,
+      "labelsGap": 52
+    },
+    "DNI_Digits": {
+      "fieldType": "QTYPE_INT",
+      "direction": "vertical",
+      "fieldLabels": [
+        "d0..7"
+      ],
+      "bubbleDimensions": [
+        28,
+        28
+      ],
+      "origin": [
+        388,
+        1415
+      ],
+      "bubblesGap": 52,
+      "labelsGap": 62
+    }
+  }
+}
