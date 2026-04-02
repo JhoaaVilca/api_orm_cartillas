@@ -26,7 +26,7 @@ import numpy as np
 API_HOST = "localhost"
 API_PORT = 8100
 MODELO_DEFAULT = "cartilla30"
-MODELOS_DISPONIBLES = {"cartilla30", "cartilla100", "academia100"}
+MODELOS_DISPONIBLES = {"cartilla30", "cartilla100", "academia100", "academia100v1"}
 
 RAIZ_PROYECTO = Path(__file__).resolve().parent.parent
 RUTA_PLANTILLAS = RAIZ_PROYECTO / "plantillas"
@@ -491,6 +491,8 @@ def enviar_revision(ruta: Path, modelo: str = MODELO_DEFAULT) -> None:
 
 def _inferir_modelo(ruta: Path) -> str | None:
     texto = ruta.name.lower() + "/" + "/".join(p.lower() for p in ruta.parts)
+    if "100v1" in texto or "academia100v1" in texto:
+        return "academia100v1"
     if "academia100" in texto or "academia" in texto:
         return "academia100"
     if "cartilla100" in texto:

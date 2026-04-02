@@ -11,7 +11,18 @@
     "q1..100",
     "d0..7"
   ],
-  "preProcessors": [],
+  "preProcessors": [
+    {
+      "name": "FeatureBasedAlignment",
+      "options": {
+        "reference": "plantilla_academia100v1.png",
+        "maxFeatures": 2000,
+        "goodMatchPercent": 0.2,
+        "outputWidth": 2804,
+        "outputHeight": 2336
+      }
+    }
+  ],
   "fieldBlocks": {
     "MCQ_Col1_Q1_25": {
       "fieldType": "QTYPE_MCQ5",
