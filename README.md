@@ -290,6 +290,30 @@ copy api_keys.example.json api_keys.json
 - Enviar el header `X-API-Key` en cada request
 - Sin `api_keys.json`, la API funciona sin autenticacion (modo desarrollo)
 
+### Auditoria de uso por API key
+
+La API registra cada request en `logs/api.log` con:
+
+- metodo y ruta
+- status code
+- duracion en ms
+- `key=<nombre>` (campo `nombre` de `api_keys.json`)
+- `rid=<request_id>` para trazabilidad
+
+Ejemplo de lectura de logs en Linux:
+
+```bash
+tail -f logs/api.log
+```
+
+Ejemplo en PowerShell:
+
+```powershell
+Get-Content .\logs\api.log -Wait
+```
+
+Con esto puedes saber exactamente que plan/cliente (Personal, Gratis, Pro, Pro+) consumio cada request.
+
 ---
 
 ## Docker
@@ -322,3 +346,12 @@ Para despliegue en hosting compartido cPanel/Python App (Banahosting), consultar
 
 - En Banahosting compartido (cPanel Python App), la API se ejecuta con Passenger + venv, sin Docker.
 - El stack Docker (`zipdetector2026`) aplica para VPS/servidores con Docker disponible.
+
+---
+
+## Licencia
+
+Este proyecto usa licencia Apache 2.0.
+
+- Licencia del codigo: [`LICENSE`](LICENSE)
+- Politica de uso de API keys: [`docs/LICENCIA_API_KEYS.md`](docs/LICENCIA_API_KEYS.md)
