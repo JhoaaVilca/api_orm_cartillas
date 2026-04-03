@@ -2,6 +2,16 @@
 
 Guia para ejecutar ZipgradeDetectorIA en hosting compartido sin abrir puertos manualmente.
 
+## Importante: Docker en este escenario
+
+En Banahosting compartido con cPanel + Python App, la aplicacion corre con Passenger y el entorno virtual de cPanel.
+
+- No se ejecuta `docker compose up`.
+- No se levanta el stack `zipdetector2026` dentro del hosting compartido.
+- Los archivos de la carpeta `docker/` se mantienen para despliegues en VPS u otros servidores con Docker.
+
+Si deseas usar Docker (API + nginx), necesitas un VPS o un servidor donde tengas acceso al daemon Docker.
+
 ## 1) Requisitos previos
 
 - Plan Banahosting con **Python App** habilitado (Passenger).

@@ -317,3 +317,8 @@ docker compose down
 Para la guia completa de despliegue, riesgos y soluciones, consultar [`docker/DESPLIEGUE.md`](docker/DESPLIEGUE.md).
 
 Para despliegue en hosting compartido cPanel/Python App (Banahosting), consultar [`docs/BANAHOSTING_PYTHON_APP.md`](docs/BANAHOSTING_PYTHON_APP.md).
+
+### Nota de modo de despliegue
+
+- En Banahosting compartido (cPanel Python App), la API se ejecuta con Passenger + venv, sin Docker.
+- El stack Docker (`zipdetector2026`) aplica para VPS/servidores con Docker disponible.
