@@ -1,18 +1,26 @@
 from dataclasses import dataclass
 
 import cv2
-from screeninfo import get_monitors
+try:
+    from screeninfo import get_monitors
+except Exception:  # pragma: no cover - fallback for headless/shared hosting
+    get_monitors = None
 
 from src.logger import logger
 from src.utils.image import ImageUtils
 
-monitor_window = get_monitors()[0]
+if get_monitors:
+    monitor_window = get_monitors()[0]
+    _window_width, _window_height = monitor_window.width, monitor_window.height
+else:
+    # Conservative defaults when monitor information is unavailable.
+    _window_width, _window_height = 1366, 768
 
 
 @dataclass
 class ImageMetrics:
     # TODO: Move TEXT_SIZE, etc here and find a better class name
-    window_width, window_height = monitor_window.width, monitor_window.height
+    window_width, window_height = _window_width, _window_height
     # for positioning image windows
     window_x, window_y = 0, 0
     reset_pos = [0, 0]

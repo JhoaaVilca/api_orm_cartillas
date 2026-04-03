@@ -3,8 +3,19 @@ from collections import defaultdict
 from typing import Any
 
 import cv2
-import matplotlib.pyplot as plt
 import numpy as np
+
+try:
+    import matplotlib.pyplot as plt
+except Exception:  # pragma: no cover - optional debug dependency
+    class _NoMatplotlib:
+        def __getattr__(self, _name):
+            raise RuntimeError(
+                "matplotlib no esta instalado en este entorno. "
+                "Instalalo solo si necesitas visualizacion/debug interactivo."
+            )
+
+    plt = _NoMatplotlib()
 
 from src.constants.common import (
     CLR_BLACK,

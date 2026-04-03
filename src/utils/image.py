@@ -7,12 +7,17 @@
 
 """
 import cv2
-import matplotlib.pyplot as plt
 import numpy as np
+
+try:
+    import matplotlib.pyplot as plt
+except Exception:  # pragma: no cover - optional debug dependency
+    plt = None
 
 from src.logger import logger
 
-plt.rcParams["figure.figsize"] = (10.0, 8.0)
+if plt is not None:
+    plt.rcParams["figure.figsize"] = (10.0, 8.0)
 CLAHE_HELPER = cv2.createCLAHE(clipLimit=5.0, tileGridSize=(8, 8))
 
 
