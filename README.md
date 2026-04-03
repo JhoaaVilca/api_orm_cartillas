@@ -315,3 +315,5 @@ docker compose down
 ```
 
 Para la guia completa de despliegue, riesgos y soluciones, consultar [`docker/DESPLIEGUE.md`](docker/DESPLIEGUE.md).
+
+Para despliegue en hosting compartido cPanel/Python App (Banahosting), consultar [`docs/BANAHOSTING_PYTHON_APP.md`](docs/BANAHOSTING_PYTHON_APP.md).

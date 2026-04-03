@@ -9,6 +9,8 @@ rich
 screeninfo
 fastapi
 uvicorn
+a2wsgi
+gunicorn
 python-multipart
 pytest
 httpx

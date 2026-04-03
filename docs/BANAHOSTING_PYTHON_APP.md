@@ -1,0 +1,96 @@
+# Despliegue en Banahosting (Python App / Passenger)
+
+Guia para ejecutar ZipgradeDetectorIA en hosting compartido sin abrir puertos manualmente.
+
+## 1) Requisitos previos
+
+- Plan Banahosting con **Python App** habilitado (Passenger).
+- Python disponible: ideal 3.11 o 3.12.
+- Acceso a cPanel y Terminal SSH del hosting.
+
+## 2) Estructura minima que debes subir
+
+Sube el proyecto completo, incluyendo:
+
+- `zipdetector/`
+- `src/`
+- `plantillas/`
+- `requirements.txt`
+- `passenger_wsgi.py`
+
+Carpetas de escritura (crear si no existen):
+
+- `uploads/debug`
+- `uploads/tools`
+- `logs`
+
+## 3) Configurar Python App en cPanel
+
+En cPanel > Setup Python App:
+
+- Application root: carpeta del proyecto (ej. `ZIPEXTRACTOR`)
+- Application URL: dominio o subdominio donde publicaras la API
+- Application startup file: `passenger_wsgi.py`
+- Application entry point: `application`
+
+Importante: no se usa `main.py` para arrancar en Passenger.
+
+## 4) Instalar dependencias
+
+Dentro del entorno virtual que crea cPanel:
+
+```bash
+pip install --upgrade pip
+pip install -r requirements.txt
+```
+
+## 5) Verificar que la API levanto
+
+Prueba estos endpoints en tu dominio:
+
+- `/api/salud`
+- `/api/plantillas`
+
+Si responden, Passenger ya cargo la app.
+
+## 6) Autenticacion y archivos sensibles
+
+- Si vas a exigir API key, crea `api_keys.json` real (no subas ejemplos con claves reales al repositorio).
+- Ajusta permisos para escritura en `uploads/` y `logs/`.
+
+## 7) Rendimiento y optimizacion en hosting compartido
+
+### Recomendaciones de operacion
+
+- Limitar tamano de imagen del lado cliente (ideal <= 4 MB por imagen).
+- Usar JPEG comprimido de buena calidad para reducir CPU y latencia.
+- Evitar picos de solicitudes concurrentes desde el front.
+
+### Recomendaciones de aplicacion
+
+- Mantener `preprocesar=false` por defecto y activarlo solo para fotos dificiles.
+- Monitorear tiempos de `/api/detectar` y `/api/revisar`.
+- Limpiar `uploads/debug` periodicamente (ya existe tarea interna de limpieza).
+
+### Riesgos comunes en shared hosting
+
+- `opencv-python-headless` puede fallar por librerias del sistema no disponibles.
+- Timeouts del proveedor en requests de larga duracion.
+- Memoria limitada para cargas concurrentes de imagen.
+
+Si alguno de esos limites te afecta, migrar a VPS con Docker es la opcion robusta.
+
+## 8) Checklist rapido antes de publicar
+
+- [ ] Python App configurada con `passenger_wsgi.py` y `application`
+- [ ] Dependencias instaladas sin errores
+- [ ] `GET /api/salud` responde OK
+- [ ] `POST /api/detectar` probado con una imagen real
+- [ ] `uploads/` y `logs/` con permisos de escritura
+- [ ] `api_keys.json` configurado (si aplica)
+
+## 9) Troubleshooting rapido
+
+- Error `ModuleNotFoundError`: reinstalar requirements dentro del venv de cPanel.
+- Error al importar OpenCV: revisar compatibilidad del plan/soporte del hosting.
+- Error 500 en endpoint: revisar logs de Passenger y `logs/` de la app.

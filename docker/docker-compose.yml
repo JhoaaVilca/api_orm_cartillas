@@ -1,5 +1,8 @@
+name: zipdetector2026
+
 services:
   api:
+    image: zipdetector2026
     build:
       context: ..
       dockerfile: docker/Dockerfile
@@ -12,6 +15,11 @@ services:
       - ../plantillas:/app/plantillas:ro
     environment:
       - PYTHONUNBUFFERED=1
+      - GUNICORN_WORKERS=4
+      - GUNICORN_TIMEOUT=120
+      - GUNICORN_MAX_REQUESTS=500
+      - GUNICORN_MAX_REQUESTS_JITTER=50
+    shm_size: "512m"
     deploy:
       resources:
         limits:
