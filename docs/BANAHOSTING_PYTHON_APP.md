@@ -40,10 +40,12 @@ En cPanel > Setup Python App:
 
 - Application root: carpeta del proyecto (ej. `ZIPEXTRACTOR`)
 - Application URL: dominio o subdominio donde publicaras la API
-- Application startup file: `passenger_wsgi.py`
+- Application startup file: `app.py`
 - Application entry point: `application`
 
 Importante: no se usa `main.py` para arrancar en Passenger.
+
+Nota: en algunos cPanel, si pones `passenger_wsgi.py` como startup file, el panel genera un wrapper recursivo y falla con `RecursionError`. Usar `app.py` evita ese problema.
 
 ## 4) Instalar dependencias
 
