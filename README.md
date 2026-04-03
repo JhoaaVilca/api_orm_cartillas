@@ -342,6 +342,13 @@ Para la guia completa de despliegue, riesgos y soluciones, consultar [`docker/DE
 
 Para despliegue en hosting compartido cPanel/Python App (Banahosting), consultar [`docs/BANAHOSTING_PYTHON_APP.md`](docs/BANAHOSTING_PYTHON_APP.md).
 
+Si en cPanel aparece `metadata-generation-failed` al instalar dependencias, usar el perfil [`requirements-hosting.txt`](requirements-hosting.txt) con wheels binarios:
+
+```bash
+pip install --upgrade pip setuptools wheel
+pip install --only-binary=:all: -r requirements-hosting.txt
+```
+
 ### Nota de modo de despliegue
 
 - En Banahosting compartido (cPanel Python App), la API se ejecuta con Passenger + venv, sin Docker.

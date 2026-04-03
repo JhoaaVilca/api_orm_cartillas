@@ -54,6 +54,19 @@ pip install --upgrade pip
 pip install -r requirements.txt
 ```
 
+Si aparece error `metadata-generation-failed` en hosting compartido, usa primero el perfil de dependencias para hosting:
+
+```bash
+pip install --upgrade pip setuptools wheel
+pip install --only-binary=:all: -r requirements-hosting.txt
+```
+
+Notas:
+
+- `--only-binary=:all:` evita compilacion desde codigo fuente en el servidor.
+- Si falla, mostrara el paquete exacto sin wheel compatible para tu entorno.
+- Para produccion en cPanel, no instales paquetes de testing (`pytest`, `httpx`).
+
 ## 5) Verificar que la API levanto
 
 Prueba estos endpoints en tu dominio:
