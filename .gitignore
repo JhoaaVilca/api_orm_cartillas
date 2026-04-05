@@ -9,6 +9,7 @@ uploads/
 salidas/
 logs/
 venv/
+temp/
 
 # --- Credenciales ---
 api_keys.json
@@ -20,6 +21,7 @@ docker/nginx/ssl/*.pem
 .DS_Store
 Thumbs.db
 Desktop.ini
+.htaccess
 
 # --- Logs ---
 *.log
