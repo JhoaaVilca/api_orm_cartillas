@@ -1,22 +1,17 @@
-"""WSGI entrypoint for cPanel Passenger.
-
-This adapter allows running the FastAPI ASGI app inside Python App hosting
-environments that expect a WSGI callable named ``application``.
-"""
-
-from __future__ import annotations
-
+import importlib.machinery
+import importlib.util
 import os
 import sys
 
-from a2wsgi import ASGIMiddleware
 
+sys.path.insert(0, os.path.dirname(__file__))
 
-BASE_DIR = os.path.dirname(os.path.abspath(__file__))
-if BASE_DIR not in sys.path:
-    sys.path.insert(0, BASE_DIR)
+def load_source(modname, filename):
+    loader = importlib.machinery.SourceFileLoader(modname, filename)
+    spec = importlib.util.spec_from_file_location(modname, filename, loader=loader)
+    module = importlib.util.module_from_spec(spec)
+    loader.exec_module(module)
+    return module
 
-from zipdetector.api.app import app as asgi_app
-
-
-application = ASGIMiddleware(asgi_app)
+wsgi = load_source('wsgi', 'app.py')
+application = wsgi.application
