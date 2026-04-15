@@ -1,0 +1,87 @@
+{
+  "pageDimensions": [
+    2482,
+    3510
+  ],
+  "bubbleDimensions": [
+    66,
+    66
+  ],
+  "outputColumns": [
+    "q1..50"
+  ],
+  "preProcessors": [
+    {
+      "name": "FeatureBasedAlignment",
+      "options": {
+        "reference": "plantilla_academia50.png",
+        "maxFeatures": 2000,
+        "goodMatchPercent": 0.2,
+        "outputWidth": 2482,
+        "outputHeight": 3510
+      }
+    }
+  ],
+  "fieldBlocks": {
+    "MCQ_Q11_20": {
+      "fieldType": "QTYPE_MCQ5",
+      "fieldLabels": [
+        "q11..20"
+      ],
+      "origin": [
+        1113,
+        877
+      ],
+      "bubblesGap": 96,
+      "labelsGap": 113
+    },
+    "MCQ_Q31_40": {
+      "fieldType": "QTYPE_MCQ5",
+      "fieldLabels": [
+        "q31..40"
+      ],
+      "origin": [
+        1723,
+        880
+      ],
+      "bubblesGap": 96,
+      "labelsGap": 113
+    },
+    "MCQ_Q1_10": {
+      "fieldType": "QTYPE_MCQ5",
+      "fieldLabels": [
+        "q1..10"
+      ],
+      "origin": [
+        494,
+        2126
+      ],
+      "bubblesGap": 96,
+      "labelsGap": 113
+    },
+    "MCQ_Q21_30": {
+      "fieldType": "QTYPE_MCQ5",
+      "fieldLabels": [
+        "q21..30"
+      ],
+      "origin": [
+        1113,
+        2123
+      ],
+      "bubblesGap": 96,
+      "labelsGap": 113
+    },
+    "MCQ_Q41_50": {
+      "fieldType": "QTYPE_MCQ5",
+      "fieldLabels": [
+        "q41..50"
+      ],
+      "origin": [
+        1724,
+        2126
+      ],
+      "bubblesGap": 96,
+      "labelsGap": 113
+    }
+  }
+}

@@ -446,6 +446,15 @@ class ImageInstanceOps:
                         if gap_ok:
                             detected_bubbles = [others[0]]
 
+                    # QTYPE_INT: cada columna debe tener exactamente 1 marca.
+                    # Si hay 2 detecciones con gap pequeno, es sangrado de tinta
+                    # (no doble-marca intencional). Tomar la mas oscura.
+                    if len(detected_bubbles) > 1:
+                        ftype = field_block_bubbles[0].field_type
+                        if ftype in ("QTYPE_INT", "QTYPE_INT_FROM_1"):
+                            others = sorted(detected_bubbles, key=lambda tup: tup[1])
+                            detected_bubbles = [others[0]]
+
                     # Si aún hay 3+ detecciones (caso típico de foto celular con
                     # iluminación desigual), forzar la burbuja más oscura como
                     # respuesta siempre que tenga al menos un gap mínimo de 10

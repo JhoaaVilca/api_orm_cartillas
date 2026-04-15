@@ -1,0 +1,51 @@
+{
+  "pageDimensions": [
+    1190,
+    1684
+  ],
+  "bubbleDimensions": [
+    50,
+    50
+  ],
+  "outputColumns": [
+    "q1..20"
+  ],
+  "preProcessors": [
+    {
+      "name": "FeatureBasedAlignment",
+      "options": {
+        "reference": "plantilla_academia20.png",
+        "maxFeatures": 2000,
+        "goodMatchPercent": 0.2,
+        "outputWidth": 1190,
+        "outputHeight": 1684
+      }
+    }
+  ],
+  "fieldBlocks": {
+    "MCQ_Col1_Q1_10": {
+      "fieldType": "QTYPE_MCQ5",
+      "fieldLabels": [
+        "q1..10"
+      ],
+      "origin": [
+        224,
+        635
+      ],
+      "bubblesGap": 69,
+      "labelsGap": 91
+    },
+    "MCQ_Col2_Q11_20": {
+      "fieldType": "QTYPE_MCQ5",
+      "fieldLabels": [
+        "q11..20"
+      ],
+      "origin": [
+        717,
+        635
+      ],
+      "bubblesGap": 69,
+      "labelsGap": 91
+    }
+  }
+}

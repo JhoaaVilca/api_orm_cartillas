@@ -25,8 +25,13 @@ import numpy as np
 
 API_HOST = "localhost"
 API_PORT = 8100
+API_KEY = "hosting"
 MODELO_DEFAULT = "cartilla30"
-MODELOS_DISPONIBLES = {"cartilla30", "cartilla100", "academia100", "academia100v1"}
+MODELOS_DISPONIBLES = {
+    "cartilla30", "cartilla100",
+    "academia100", "academia100v1", "academia100v2",
+    "academia20", "academia50",
+}
 
 RAIZ_PROYECTO = Path(__file__).resolve().parent.parent
 RUTA_PLANTILLAS = RAIZ_PROYECTO / "plantillas"
@@ -301,7 +306,9 @@ def enviar(ruta: Path, modelo: str = MODELO_DEFAULT) -> None:
 
     try:
         conn = http.client.HTTPConnection(API_HOST, API_PORT, timeout=60)
-        conn.request("POST", "/api/detectar", body=body, headers={"Content-Type": ct})
+        conn.request("POST", "/api/detectar", body=body, headers={
+            "Content-Type": ct, "x-api-key": API_KEY,
+        })
         resp = conn.getresponse()
     except ConnectionRefusedError:
         _mensaje_servidor_no_disponible()
@@ -430,7 +437,9 @@ def enviar_revision(ruta: Path, modelo: str = MODELO_DEFAULT) -> None:
 
     try:
         conn = http.client.HTTPConnection(API_HOST, API_PORT, timeout=60)
-        conn.request("POST", "/api/revisar", body=body, headers={"Content-Type": ct})
+        conn.request("POST", "/api/revisar", body=body, headers={
+            "Content-Type": ct, "x-api-key": API_KEY,
+        })
         resp = conn.getresponse()
     except ConnectionRefusedError:
         _mensaje_servidor_no_disponible()
@@ -490,17 +499,29 @@ def enviar_revision(ruta: Path, modelo: str = MODELO_DEFAULT) -> None:
 
 
 def _inferir_modelo(ruta: Path) -> str | None:
-    texto = ruta.name.lower() + "/" + "/".join(p.lower() for p in ruta.parts)
-    if "100v1" in texto or "academia100v1" in texto:
-        return "academia100v1"
-    if "academia100" in texto or "academia" in texto:
-        return "academia100"
-    if "cartilla100" in texto:
-        return "cartilla100"
-    if "cartilla30" in texto or "30" in texto:
-        return "cartilla30"
-    if "100" in texto:
-        return "cartilla100"
+    tokens = {p.lower() for p in ruta.parts} | {ruta.stem.lower()}
+
+    exact_map = {
+        "academia100v2": "academia100v2",
+        "academia100v1": "academia100v1",
+        "100v1": "academia100v1",
+        "100v2": "academia100v2",
+        "academia100": "academia100",
+        "academia50": "academia50",
+        "academia20": "academia20",
+        "cartilla100": "cartilla100",
+        "cartilla30": "cartilla30",
+        "cartilla20": "cartilla30",
+    }
+    for key, modelo in exact_map.items():
+        if key in tokens:
+            return modelo
+
+    numeric_map = {"100": "cartilla100", "50": "academia50", "30": "cartilla30", "20": "academia20"}
+    for key, modelo in numeric_map.items():
+        if key in tokens:
+            return modelo
+
     return None
 
 

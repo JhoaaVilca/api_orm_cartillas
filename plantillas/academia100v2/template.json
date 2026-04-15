@@ -1,0 +1,165 @@
+{
+  "pageDimensions": [
+    2550,
+    3300
+  ],
+  "bubbleDimensions": [
+    45,
+    45
+  ],
+  "outputColumns": [
+    "q1..100",
+    "d0..7"
+  ],
+  "preProcessors": [
+    {
+      "name": "FeatureBasedAlignment",
+      "options": {
+        "reference": "plantilla_academia100v2.png",
+        "maxFeatures": 2000,
+        "goodMatchPercent": 0.2,
+        "outputWidth": 2550,
+        "outputHeight": 3300
+      }
+    }
+  ],
+  "fieldBlocks": {
+    "MCQ_Q41_50": {
+      "fieldType": "QTYPE_MCQ5",
+      "fieldLabels": [
+        "q41..50"
+      ],
+      "origin": [
+        1484,
+        561
+      ],
+      "bubblesGap": 69,
+      "labelsGap": 78
+    },
+    "MCQ_Q71_80": {
+      "fieldType": "QTYPE_MCQ5",
+      "fieldLabels": [
+        "q71..80"
+      ],
+      "origin": [
+        1911,
+        561
+      ],
+      "bubblesGap": 68,
+      "labelsGap": 78
+    },
+    "MCQ_Q1_10": {
+      "fieldType": "QTYPE_MCQ5",
+      "fieldLabels": [
+        "q1..10"
+      ],
+      "origin": [
+        627,
+        1390
+      ],
+      "bubblesGap": 69,
+      "labelsGap": 78
+    },
+    "MCQ_Q21_30": {
+      "fieldType": "QTYPE_MCQ5",
+      "fieldLabels": [
+        "q21..30"
+      ],
+      "origin": [
+        1056,
+        1390
+      ],
+      "bubblesGap": 69,
+      "labelsGap": 78
+    },
+    "MCQ_Q51_60": {
+      "fieldType": "QTYPE_MCQ5",
+      "fieldLabels": [
+        "q51..60"
+      ],
+      "origin": [
+        1484,
+        1390
+      ],
+      "bubblesGap": 68,
+      "labelsGap": 78
+    },
+    "MCQ_Q81_90": {
+      "fieldType": "QTYPE_MCQ5",
+      "fieldLabels": [
+        "q81..90"
+      ],
+      "origin": [
+        1911,
+        1390
+      ],
+      "bubblesGap": 68,
+      "labelsGap": 78
+    },
+    "MCQ_Q11_20": {
+      "fieldType": "QTYPE_MCQ5",
+      "fieldLabels": [
+        "q11..20"
+      ],
+      "origin": [
+        627,
+        2218
+      ],
+      "bubblesGap": 69,
+      "labelsGap": 78
+    },
+    "MCQ_Q31_40": {
+      "fieldType": "QTYPE_MCQ5",
+      "fieldLabels": [
+        "q31..40"
+      ],
+      "origin": [
+        1056,
+        2218
+      ],
+      "bubblesGap": 69,
+      "labelsGap": 78
+    },
+    "MCQ_Q61_70": {
+      "fieldType": "QTYPE_MCQ5",
+      "fieldLabels": [
+        "q61..70"
+      ],
+      "origin": [
+        1484,
+        2218
+      ],
+      "bubblesGap": 69,
+      "labelsGap": 78
+    },
+    "MCQ_Q91_100": {
+      "fieldType": "QTYPE_MCQ5",
+      "fieldLabels": [
+        "q91..100"
+      ],
+      "origin": [
+        1911,
+        2218
+      ],
+      "bubblesGap": 68,
+      "labelsGap": 78
+    },
+    "DNI_Digits": {
+      "fieldType": "QTYPE_INT",
+      "direction": "vertical",
+      "fieldLabels": [
+        "d0..7"
+      ],
+      "bubbleDimensions": [
+        45,
+        45
+      ],
+      "origin": [
+        624,
+        589
+      ],
+      "bubblesGap": 72,
+      "labelsGap": 64
+    }
+  }
+}

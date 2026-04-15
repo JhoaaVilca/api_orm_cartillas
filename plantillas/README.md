@@ -22,11 +22,14 @@ plantillas/
 | Preguntas | Nombre de carpeta | outputColumns | Notas |
 | --------- | ----------------- | ------------- | ----- |
 | 20        | cartilla20        | "q1..20"      | Pendiente |
+| 20        | academia20        | "q1..20"      | Vertical APAEC: FeatureBasedAlignment, 2 columnas x 10 filas |
 | 30        | cartilla30        | "q1..30"      | Funcionando |
 | 50        | cartilla50        | "q1..50"      | Pendiente |
+| 50        | academia50        | "q1..50"      | Vertical APAEC: FeatureBasedAlignment, 5 bloques (2 arriba + 3 abajo) |
 | 100       | cartilla100       | "q1..100"     | Funcionando |
 | 100       | academia100       | "q1..100"     | Horizontal APAEC (reemplazado por academia100v1) |
 | 100 + DNI | academia100v1     | "q1..100", "d0..7" | Horizontal APAEC v1: FeatureBasedAlignment, DNI 8 digitos, validacion de calidad |
+| 100 + DNI | academia100v2     | "q1..100", "d0..7" | Vertical APAEC v2: FeatureBasedAlignment, 10 bloques MCQ + DNI 8 digitos |
 
 ---
 
