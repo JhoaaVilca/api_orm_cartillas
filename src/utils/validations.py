@@ -61,11 +61,13 @@ def validate_template_json(json_data, template_path):
         for error in errors:
             key, validator, msg = parse_validation_error(error)
 
-            # Print preProcessor name in case of options error
-            if key == "preProcessors":
+            if key == "preProcessors" and len(error.path) >= 2:
                 preProcessorName = json_data["preProcessors"][error.path[1]]["name"]
-                preProcessorKey = error.path[2]
-                table.add_row(f"{key}.{preProcessorName}.{preProcessorKey}", msg)
+                if len(error.path) >= 3:
+                    preProcessorKey = error.path[2]
+                    table.add_row(f"{key}.{preProcessorName}.{preProcessorKey}", msg)
+                else:
+                    table.add_row(f"{key}.{preProcessorName}", msg)
             elif validator == "required":
                 requiredProperty = re.findall(r"'(.*?)'", msg)[0]
                 table.add_row(

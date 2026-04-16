@@ -314,6 +314,29 @@ def listar_plantillas():
     return PlantillasResponse(plantillas=_listar_plantillas())
 
 
+@app.get("/api/plantilla-preview/{modelo}", tags=["Plantillas"])
+def plantilla_preview(modelo: str):
+    """Sirve la imagen de referencia/preview de una plantilla."""
+    from fastapi.responses import FileResponse
+
+    workspace = RUTA_PLANTILLAS / modelo
+    if not workspace.is_dir():
+        raise HTTPException(status_code=404, detail=f"Modelo '{modelo}' no encontrado.")
+
+    EXTENSIONES_PREVIEW = (".png", ".jpg", ".jpeg", ".webp")
+    for f in sorted(workspace.iterdir()):
+        if f.is_file() and f.name.startswith("plantilla_") and f.suffix.lower() in EXTENSIONES_PREVIEW:
+            return FileResponse(str(f), media_type="image/png", headers={"Cache-Control": "public, max-age=86400"})
+    for f in sorted(workspace.iterdir()):
+        if f.is_file() and f.name.startswith("planilla") and f.suffix.lower() in EXTENSIONES_PREVIEW:
+            return FileResponse(str(f), media_type="image/jpeg", headers={"Cache-Control": "public, max-age=86400"})
+    for f in sorted(workspace.iterdir()):
+        if f.is_file() and f.suffix.lower() in EXTENSIONES_PREVIEW and "calibracion" not in f.name and "diagnostico" not in f.name and "_diag" not in f.name:
+            return FileResponse(str(f), media_type="image/png", headers={"Cache-Control": "public, max-age=86400"})
+
+    raise HTTPException(status_code=404, detail=f"No hay imagen preview para '{modelo}'.")
+
+
 @app.post("/api/detectar", response_model=DeteccionResponse, tags=["Deteccion"])
 async def detectar(
     imagen: UploadFile = File(description="Imagen de la cartilla (PNG/JPG)"),

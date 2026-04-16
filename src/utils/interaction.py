@@ -3,18 +3,13 @@ from dataclasses import dataclass
 import cv2
 try:
     from screeninfo import get_monitors
-except Exception:  # pragma: no cover - fallback for headless/shared hosting
-    get_monitors = None
+    _monitors = get_monitors()
+    _window_width, _window_height = _monitors[0].width, _monitors[0].height
+except Exception:
+    _window_width, _window_height = 1366, 768
 
 from src.logger import logger
 from src.utils.image import ImageUtils
-
-if get_monitors:
-    monitor_window = get_monitors()[0]
-    _window_width, _window_height = monitor_window.width, monitor_window.height
-else:
-    # Conservative defaults when monitor information is unavailable.
-    _window_width, _window_height = 1366, 768
 
 
 @dataclass
