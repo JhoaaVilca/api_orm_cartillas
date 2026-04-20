@@ -6,6 +6,7 @@ import asyncio
 import base64
 import json
 import logging
+import os
 import tempfile
 import traceback
 from contextlib import asynccontextmanager
@@ -48,6 +49,20 @@ from zipdetector.configuracion import (
 
 logger = logging.getLogger("zipdetector")
 
+# Maximo de detecciones OMR simultaneas por proceso.
+# En shared hosting (Banahosting/Passenger) limitar a 1 evita que se disparen
+# procesos/threads pesados de OpenCV que agotan los recursos del host.
+_MAX_CONCURRENT_OMR = int(os.environ.get("OMR_MAX_CONCURRENT", "1"))
+_omr_semaphore: asyncio.Semaphore | None = None
+
+
+def _get_omr_semaphore() -> asyncio.Semaphore:
+    """Lazy init del semaforo (necesita event loop activo)."""
+    global _omr_semaphore
+    if _omr_semaphore is None:
+        _omr_semaphore = asyncio.Semaphore(_MAX_CONCURRENT_OMR)
+    return _omr_semaphore
+
 
 def _extraer_calidad(resultado: dict) -> tuple[CalidadImagenResponse | None, dict | None]:
     """Extrae calidad_imagen y calidad_alineacion del resultado de detección."""
@@ -65,12 +80,17 @@ async def _tarea_limpieza_periodica() -> None:
         await asyncio.sleep(INTERVALO_LIMPIEZA_HORAS * 3600)
 
 
+_ES_PASSENGER = bool(os.environ.get("PASSENGER_APP_ENV") or os.environ.get("PASSENGER_BASE_URI"))
+
+
 @asynccontextmanager
 async def _lifespan(app: FastAPI):
     _configurar_logging()
     recargar_api_keys()
     limpiar_debug_antiguos()
-    asyncio.create_task(_tarea_limpieza_periodica())
+    # Bajo Passenger/WSGI no hay event loop persistente; la tarea asyncio no sirve.
+    if not _ES_PASSENGER:
+        asyncio.create_task(_tarea_limpieza_periodica())
     yield
 
 
@@ -353,7 +373,8 @@ async def detectar(
     workspace = _validar_modelo(modelo)
 
     try:
-        resultado = await run_in_threadpool(_detectar_imagen, contenido, imagen.filename or "upload.png", workspace, preprocesar)
+        async with _get_omr_semaphore():
+            resultado = await run_in_threadpool(_detectar_imagen, contenido, imagen.filename or "upload.png", workspace, preprocesar)
     except Exception as e:
         traceback.print_exc()
         return DeteccionResponse(ok=False, error=f"Error interno: {e}", modelo=modelo)
@@ -479,7 +500,8 @@ async def calificar(
     clave_num = _parsear_clave(clave)
 
     try:
-        resultado = await run_in_threadpool(_detectar_imagen, contenido, imagen.filename or "upload.png", workspace, preprocesar)
+        async with _get_omr_semaphore():
+            resultado = await run_in_threadpool(_detectar_imagen, contenido, imagen.filename or "upload.png", workspace, preprocesar)
     except Exception as e:
         traceback.print_exc()
         return CalificacionResponse(ok=False, error=f"Error interno: {e}", modelo=modelo)
@@ -535,7 +557,8 @@ async def revisar(
     clave_num = _parsear_clave(clave)
 
     try:
-        resultado = await run_in_threadpool(_detectar_imagen, contenido, imagen.filename or "upload.png", workspace, preprocesar)
+        async with _get_omr_semaphore():
+            resultado = await run_in_threadpool(_detectar_imagen, contenido, imagen.filename or "upload.png", workspace, preprocesar)
     except Exception as e:
         traceback.print_exc()
         return RevisionResponse(ok=False, error=f"Error interno: {e}", modelo=modelo)
