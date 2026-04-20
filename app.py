@@ -30,6 +30,15 @@ if BASE_DIR not in sys.path:
 # Señalizar a la API que corre bajo Passenger (WSGI)
 os.environ.setdefault("PASSENGER_APP_ENV", "production")
 
+# Limitar threads de OpenCV/numpy en shared hosting
+os.environ.setdefault("OPENCV_NUM_THREADS", "1")
+os.environ.setdefault("OPENBLAS_NUM_THREADS", "1")
+os.environ.setdefault("MKL_NUM_THREADS", "1")
+os.environ.setdefault("OMP_NUM_THREADS", "1")
+
+# Cooldown entre detecciones en shared hosting (0.5s)
+os.environ.setdefault("OMR_COOLDOWN_SECONDS", "0.5")
+
 
 _wsgi_app = None
 _initialized = False

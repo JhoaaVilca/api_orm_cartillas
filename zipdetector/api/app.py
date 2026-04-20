@@ -12,6 +12,19 @@ import traceback
 from contextlib import asynccontextmanager
 from pathlib import Path
 
+# ── Limitar threads de OpenCV ANTES de importarlo en cualquier modulo ──
+# En shared hosting (Banahosting), OpenCV usa todos los cores disponibles
+# por defecto, agotando el limite de procesos del hosting.
+_CV_THREADS = int(os.environ.get("OPENCV_NUM_THREADS", "1"))
+os.environ["OPENBLAS_NUM_THREADS"] = str(_CV_THREADS)
+os.environ["MKL_NUM_THREADS"] = str(_CV_THREADS)
+os.environ["OMP_NUM_THREADS"] = str(_CV_THREADS)
+try:
+    import cv2
+    cv2.setNumThreads(_CV_THREADS)
+except ImportError:
+    pass
+
 from fastapi import FastAPI, File, Form, HTTPException, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
@@ -49,11 +62,19 @@ from zipdetector.configuracion import (
 
 logger = logging.getLogger("zipdetector")
 
-# Maximo de detecciones OMR simultaneas por proceso.
-# En shared hosting (Banahosting/Passenger) limitar a 1 evita que se disparen
-# procesos/threads pesados de OpenCV que agotan los recursos del host.
+# ── Control de concurrencia para shared hosting ───────────────────
+# En Banahosting/Passenger, limitar a 1 evita que se disparen
+# threads pesados de OpenCV que agotan los recursos del host.
 _MAX_CONCURRENT_OMR = int(os.environ.get("OMR_MAX_CONCURRENT", "1"))
 _omr_semaphore: asyncio.Semaphore | None = None
+
+# Threading lock (funciona bajo WSGI donde el semaforo async puede no servir)
+import threading
+_omr_lock = threading.Semaphore(_MAX_CONCURRENT_OMR)
+
+# Cooldown entre detecciones (segundos) para no saturar CPU en shared hosting.
+# En hosting poner 0.5-1.0; en Docker/dedicado dejar 0.
+_OMR_COOLDOWN = float(os.environ.get("OMR_COOLDOWN_SECONDS", "0.3"))
 
 
 def _get_omr_semaphore() -> asyncio.Semaphore:
@@ -194,61 +215,75 @@ def _listar_plantillas() -> list[PlantillaInfo]:
 
 
 def _detectar_imagen(contenido: bytes, nombre: str, workspace: Path, preprocesar: bool = False) -> dict:
-    """Guarda imagen temporal, ejecuta deteccion, devuelve resultado + imagen verificada."""
+    """Guarda imagen temporal, ejecuta deteccion, devuelve resultado + imagen verificada.
+
+    Usa _omr_lock (threading.Semaphore) para serializar el trabajo pesado de CPU.
+    Bajo WSGI/Passenger, el semaforo async no es confiable; este lock sí.
+    """
+    import gc
+    import time
     from src.single_image import detect_answers_from_image
 
-    sufijo = Path(nombre).suffix or ".png"
-    with tempfile.NamedTemporaryFile(suffix=sufijo, delete=False) as tmp:
-        tmp.write(contenido)
-        tmp_path = Path(tmp.name)
-
-    efectivo_workspace = workspace
-    tmp_template_path = None
-    if preprocesar:
-        tpl_path = workspace / NOMBRE_PLANTILLA
-        if tpl_path.is_file():
-            tpl_data = json.loads(tpl_path.read_text(encoding="utf-8"))
-            nombres_existentes = {p.get("name") for p in tpl_data.get("preProcessors", [])}
-            if "CropPage" not in nombres_existentes:
-                tpl_data.setdefault("preProcessors", []).insert(0, {"name": "CropPage"})
-                tmp_ws = Path(tempfile.mkdtemp(prefix="omr_prep_"))
-                for f in workspace.iterdir():
-                    if f.is_file():
-                        (tmp_ws / f.name).write_bytes(f.read_bytes())
-                (tmp_ws / NOMBRE_PLANTILLA).write_text(
-                    json.dumps(tpl_data, indent=2), encoding="utf-8"
-                )
-                efectivo_workspace = tmp_ws
-                tmp_template_path = tmp_ws
-
+    _omr_lock.acquire()
     try:
-        with tempfile.TemporaryDirectory(prefix="omr_api_") as out_dir:
-            out_path = Path(out_dir)
-            resultado = detect_answers_from_image(
-                image_path=tmp_path,
-                output_root=out_path,
-                template_workspace=efectivo_workspace,
-            )
+        sufijo = Path(nombre).suffix or ".png"
+        with tempfile.NamedTemporaryFile(suffix=sufijo, delete=False) as tmp:
+            tmp.write(contenido)
+            tmp_path = Path(tmp.name)
 
-            imagen_b64 = None
-            if resultado.get("ok"):
-                checked_dir = None
-                for d in out_path.rglob("CheckedOMRs"):
-                    checked_dir = d
-                    break
-                if checked_dir:
-                    for img_file in checked_dir.iterdir():
-                        if img_file.is_file() and img_file.suffix.lower() in EXTENSIONES_IMAGEN:
-                            imagen_b64 = base64.b64encode(img_file.read_bytes()).decode("ascii")
-                            break
+        efectivo_workspace = workspace
+        tmp_template_path = None
+        if preprocesar:
+            tpl_path = workspace / NOMBRE_PLANTILLA
+            if tpl_path.is_file():
+                tpl_data = json.loads(tpl_path.read_text(encoding="utf-8"))
+                nombres_existentes = {p.get("name") for p in tpl_data.get("preProcessors", [])}
+                if "CropPage" not in nombres_existentes:
+                    tpl_data.setdefault("preProcessors", []).insert(0, {"name": "CropPage"})
+                    tmp_ws = Path(tempfile.mkdtemp(prefix="omr_prep_"))
+                    for f in workspace.iterdir():
+                        if f.is_file():
+                            (tmp_ws / f.name).write_bytes(f.read_bytes())
+                    (tmp_ws / NOMBRE_PLANTILLA).write_text(
+                        json.dumps(tpl_data, indent=2), encoding="utf-8"
+                    )
+                    efectivo_workspace = tmp_ws
+                    tmp_template_path = tmp_ws
 
-            resultado["_imagen_verificada_b64"] = imagen_b64
-            return resultado
+        try:
+            with tempfile.TemporaryDirectory(prefix="omr_api_") as out_dir:
+                out_path = Path(out_dir)
+                resultado = detect_answers_from_image(
+                    image_path=tmp_path,
+                    output_root=out_path,
+                    template_workspace=efectivo_workspace,
+                )
+
+                imagen_b64 = None
+                if resultado.get("ok"):
+                    checked_dir = None
+                    for d in out_path.rglob("CheckedOMRs"):
+                        checked_dir = d
+                        break
+                    if checked_dir:
+                        for img_file in checked_dir.iterdir():
+                            if img_file.is_file() and img_file.suffix.lower() in EXTENSIONES_IMAGEN:
+                                imagen_b64 = base64.b64encode(img_file.read_bytes()).decode("ascii")
+                                break
+
+                resultado["_imagen_verificada_b64"] = imagen_b64
+                return resultado
+        finally:
+            tmp_path.unlink(missing_ok=True)
+            if tmp_template_path and tmp_template_path.is_dir():
+                import shutil
+                shutil.rmtree(tmp_template_path, ignore_errors=True)
     finally:
-        tmp_path.unlink(missing_ok=True)
-        if tmp_template_path and tmp_template_path.is_dir():
-            import shutil
-            shutil.rmtree(tmp_template_path, ignore_errors=True)
+        # Liberar memoria agresivamente y dar cooldown al CPU
+        gc.collect()
+        _omr_lock.release()
+        if _OMR_COOLDOWN > 0:
+            time.sleep(_OMR_COOLDOWN)
 
 
 def _columnas_solo_preguntas(resultado: dict) -> list[str]:
