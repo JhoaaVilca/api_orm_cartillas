@@ -11,7 +11,7 @@ Internet / LAN del colegio
          |
     [nginx:80/443]          <-- rate limit por IP, HTTPS, headers seguridad
          |
-    [api:8100 x4 workers]   <-- Gunicorn + UvicornWorker, auth por API key
+    [api:8100 xN workers]   <-- Gunicorn + UvicornWorker, auth por API key
          |                       validacion de calidad de imagen
          |                       correccion de iluminacion
          |                       alineacion ORB + validacion homografia
@@ -44,7 +44,9 @@ curl http://localhost:8100/api/salud
 
 ### 1. Rate limiting no compartido entre workers
 
-**Riesgo:** El rate limiting en memoria de la API vive dentro de cada proceso Gunicorn. Con 4 workers, un cliente podria hacer hasta 4x el limite configurado porque cada worker tiene su propio contador.
+**Riesgo:** El rate limiting en memoria de la API vive dentro de cada proceso Gunicorn. Con varios workers, un cliente podria multiplicar el consumo porque cada worker tiene su propio contador.
+
+**Nota:** en el `docker compose` local del repo se recomienda `GUNICORN_WORKERS=2`. En shared hosting tipo Banahosting no se recomienda subir workers; alli la estrategia correcta es `OMR_MAX_CONCURRENT=1` y `OPENCV_NUM_THREADS=1`.
 
 **Solucion:** nginx aplica rate limiting por IP antes de que el request llegue a la API. Se definen dos zonas:
 

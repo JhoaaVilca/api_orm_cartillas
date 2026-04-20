@@ -318,7 +318,13 @@ Con esto puedes saber exactamente que plan/cliente (Personal, Gratis, Pro, Pro+)
 
 ## Docker
 
-La infraestructura Docker esta en la carpeta `docker/` e incluye la API con Gunicorn (4 workers) y nginx como reverse proxy con rate limiting por IP, headers de seguridad y soporte para HTTPS.
+La infraestructura Docker esta en la carpeta `docker/` e incluye la API con Gunicorn y nginx como reverse proxy con rate limiting por IP, headers de seguridad y soporte para HTTPS.
+
+Notas de rendimiento:
+
+- El numero de workers es configurable con `GUNICORN_WORKERS`.
+- En el `docker compose` local se recomienda usar `GUNICORN_WORKERS=2`.
+- Para hosting compartido tipo Banahosting **no** se recomienda subir workers; alli la estrategia correcta es limitar concurrencia con `OMR_MAX_CONCURRENT=1`.
 
 ```powershell
 # Configurar API keys
@@ -352,6 +358,11 @@ pip install --only-binary=:all: -r requirements-hosting.txt
 ### Nota de modo de despliegue
 
 - En Banahosting compartido (cPanel Python App), la API se ejecuta con Passenger + venv, sin Docker.
+- En ese escenario, agregar en cPanel estas variables de entorno:
+  - `OMR_MAX_CONCURRENT=1`
+  - `OMR_COOLDOWN_SECONDS=0.5`
+  - `OPENCV_NUM_THREADS=1`
+- Si el hosting no permite usar directivas Passenger en `.htaccess`, estas variables siguen ayudando a evitar el 100% de CPU y el exceso de procesos.
 - El stack Docker (`zipdetector2026`) aplica para VPS/servidores con Docker disponible.
 
 ---
