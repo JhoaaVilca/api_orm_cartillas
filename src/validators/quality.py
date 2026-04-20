@@ -81,7 +81,7 @@ def evaluar_calidad(gray: np.ndarray) -> CalidadImagen:
         calidad.advertencias.append(
             f"Resolución baja ({w}x{h}). Mínimo recomendado: {UMBRAL_RESOLUCION_MIN}px en el lado menor."
         )
-        if calidad.resolucion_min < 400:
+        if calidad.resolucion_min < 150:
             calidad.es_aceptable = False
             calidad.error_bloqueante = (
                 f"Resolución insuficiente ({w}x{h}). "

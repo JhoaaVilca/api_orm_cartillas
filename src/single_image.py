@@ -159,6 +159,18 @@ def detect_answers_from_image(
             "output_columns_order": list(template.output_columns),
         }
 
+    # ── Upscale automático si la imagen es muy pequeña ──
+    MIN_LADO_OBJETIVO = 600
+    h_orig, w_orig = in_omr.shape[:2]
+    lado_menor = min(h_orig, w_orig)
+    if lado_menor < MIN_LADO_OBJETIVO:
+        factor = MIN_LADO_OBJETIVO / lado_menor
+        in_omr = cv2.resize(
+            in_omr,
+            (int(w_orig * factor), int(h_orig * factor)),
+            interpolation=cv2.INTER_CUBIC,
+        )
+
     # ── Validación de calidad de imagen ──
     calidad = evaluar_calidad(in_omr)
     if not calidad.es_aceptable:
