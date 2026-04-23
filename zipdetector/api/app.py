@@ -461,6 +461,7 @@ def _calificar_respuestas(
         num = int(col.replace("q", ""))
         detectada = (answers.get(col, "") or "").strip().upper()
         correcta = clave_num.get(num, "")
+        correctas_posibles = [s.strip().upper() for s in str(correcta).replace("|", ",").split(",") if s.strip()]
 
         if not detectada:
             puntos = 0.0
@@ -473,7 +474,7 @@ def _calificar_respuestas(
         elif not correcta:
             puntos = 0.0
             marca = ""
-        elif detectada == correcta:
+        elif detectada in correctas_posibles:
             puntos = puntos_correcto
             marca = "C"
             correctas += 1

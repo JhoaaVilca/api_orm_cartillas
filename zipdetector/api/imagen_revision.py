@@ -8,6 +8,7 @@ import time
 from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any
+import re
 
 import cv2
 import numpy as np
@@ -38,6 +39,22 @@ VERDE_BORDE_BGR = (0, 150, 0)
 ROJO_BGR = (0, 0, 220)
 ROJO_BORDE_BGR = (0, 0, 160)
 ALPHA = 0.45
+
+
+def _extraer_valores_detectados(detectada: str) -> list[str]:
+    """Normaliza respuestas detectadas a tokens A-E.
+
+    Soporta entradas como:
+    - "C"
+    - "A,C"
+    - "a|c"
+    - "A C"
+    - "AC" (sin separador)
+    """
+    texto = (detectada or "").strip().upper()
+    if not texto:
+        return []
+    return re.findall(r"[A-E]", texto)
 
 
 def _expandir_labels(labels: list[str]) -> list[str]:
@@ -142,7 +159,7 @@ def generar_imagen_revision(
         color_relleno = VERDE_BGR if es_verde else ROJO_BGR
         color_borde = VERDE_BORDE_BGR if es_verde else ROJO_BORDE_BGR
 
-        for letra in detectada:
+        for letra in _extraer_valores_detectados(detectada):
             clave = f"{label}_{letra}"
             pos = mapa.get(clave)
             if pos is None:
@@ -196,7 +213,7 @@ def generar_imagen_revision(
         numero = resp["numero"]
         label = f"q{numero}"
 
-        for letra in detectada:
+        for letra in _extraer_valores_detectados(detectada):
             clave = f"{label}_{letra}"
             pos = mapa.get(clave)
             if pos is None:
